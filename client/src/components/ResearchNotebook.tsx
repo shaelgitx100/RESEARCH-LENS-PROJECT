@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Bold, Check, Clock3, Download, FileText, Heading2, Italic, List, Printer, Quote, Sparkles } from 'lucide-react';
+import { AlignCenter, AlignJustify, AlignLeft, AlignRight, BookOpen, Bold, Check, Clock3, Download, FileText, Italic, List, Printer, Quote, Sparkles } from 'lucide-react';
 import type { LiteratureSynthesisHandoff, SynthesisAnalysis } from './literatureSynthesisTypes';
 
 type NotebookSection = { id: string; title: string; content: string };
@@ -79,7 +79,59 @@ function safeSourceUrl(paper: NotebookPaper) {
 }
 
 function wordCount(value: string) {
-  return value.trim() ? value.trim().split(/\s+/).length : 0;
+  const plain = value.replace(/<[^>]*>/g, ' ').replace(/[#>*_`~-]/g, ' ');
+  return plain.trim() ? plain.trim().split(/\s+/).length : 0;
+}
+
+const allowedEditorTags = new Set(['P', 'DIV', 'BR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'SPAN']);
+function escapeHtml(value: string) { return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function markdownInline(text: string) {
+  return escapeHtml(text).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/__(.+?)__/g, '<strong>$1</strong>')
+    .replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em>$1</em>').replace(/_([^_]+)_/g, '<em>$1</em>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+function markdownToHtml(value: string) {
+  const lines = value.split(/\r?\n/);
+  const out: string[] = []; let list: 'ul' | 'ol' | null = null;
+  const closeList = () => { if (list) out.push(`</${list}>`); list = null; };
+  for (const line of lines) {
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    const bullet = /^\s*[-*+]\s+(.*)$/.exec(line);
+    const ordered = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+    const quote = /^>\s?(.*)$/.exec(line);
+    if (bullet || ordered) { const next = bullet ? 'ul' : 'ol'; if (list !== next) { closeList(); list = next; out.push(`<${next}>`); } out.push(`<li>${markdownInline((bullet || ordered)![1])}</li>`); continue; }
+    closeList();
+    if (heading) out.push(`<h${heading[1].length}>${markdownInline(heading[2])}</h${heading[1].length}>`);
+    else if (quote) out.push(`<blockquote><p>${markdownInline(quote[1])}</p></blockquote>`);
+    else if (line.trim()) out.push(`<p>${markdownInline(line)}</p>`);
+    else out.push('<p><br></p>');
+  }
+  closeList();
+  return out.join('');
+}
+function sanitizeNotebookHtml(value: string) {
+  const source = /<\/?[a-z][^>]*>/i.test(value) ? value : markdownToHtml(value);
+  const parsed = new DOMParser().parseFromString(source, 'text/html');
+  const clean = (node: Node): string => {
+    if (node.nodeType === Node.TEXT_NODE) return markdownInline(node.textContent || '');
+    if (!(node instanceof Element)) return '';
+    const children = Array.from(node.childNodes).map(clean).join('');
+    if (!allowedEditorTags.has(node.tagName)) return children;
+    let attrs = '';
+    if (node.tagName === 'SPAN' || node.tagName === 'DIV' || node.tagName === 'P' || /^H[1-6]$/.test(node.tagName) || node.tagName === 'BLOCKQUOTE') {
+      const style = node.getAttribute('style') || '';
+      const declarations: string[] = [];
+      const color = /(?:^|;)\s*color\s*:\s*(#[\da-f]{3,8}|(?:rgb|hsl)a?\([\d.% ,/-]+\)|[a-z]{1,20})\s*(?:;|$)/i.exec(style)?.[1];
+      const size = /(?:^|;)\s*font-size\s*:\s*(\d{1,2}(?:\.\d+)?(?:px|pt|em|rem|%))\s*(?:;|$)/i.exec(style)?.[1];
+      const align = /(?:^|;)\s*text-align\s*:\s*(left|center|right|justify)\s*(?:;|$)/i.exec(style)?.[1] || (['left', 'center', 'right', 'justify'].includes(node.getAttribute('align') || '') ? node.getAttribute('align') : undefined);
+      const family = /(?:^|;)\s*font-family\s*:\s*([\w ,'-]{1,80})\s*(?:;|$)/i.exec(style)?.[1];
+      if (color) declarations.push(`color:${color}`); if (size) declarations.push(`font-size:${size}`); if (align) declarations.push(`text-align:${align}`); if (family) declarations.push(`font-family:${family}`);
+      if (declarations.length) attrs = ` style="${escapeHtml(declarations.join(';'))}"`;
+    }
+    if (node.tagName === 'OL') { const start = Number(node.getAttribute('start')); if (start > 1 && start < 10000) attrs = ` start="${start}"`; }
+    return `<${node.tagName.toLowerCase()}${attrs}>${children}</${node.tagName.toLowerCase()}>`;
+  };
+  return Array.from(parsed.body.childNodes).map(clean).join('');
 }
 
 export default function ResearchNotebook({ project, papers, headers, onDiscover, synthesisHandoff, onSynthesisHandoffConsumed }: Props) {
@@ -95,7 +147,8 @@ export default function ResearchNotebook({ project, papers, headers, onDiscover,
   const [handoffNotice, setHandoffNotice] = useState('');
   const [pendingHandoff, setPendingHandoff] = useState<LiteratureSynthesisHandoff | null>(null);
   const [confirmReload, setConfirmReload] = useState(false);
-  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const editorSelectionRef = useRef<Range | null>(null);
   const processedHandoffRef = useRef('');
   const revisionRef = useRef(0);
   const savedRevisionRef = useRef(0);
@@ -248,7 +301,9 @@ export default function ResearchNotebook({ project, papers, headers, onDiscover,
     };
     const nextSections = notebook.sections.map((section) => {
       const addition = additions[section.id];
-      return addition ? { ...section, content: [section.content.trim(), addition].filter(Boolean).join('\n\n') } : section;
+      if (!addition) return section;
+      const existing = sanitizeNotebookHtml(section.content);
+      return { ...section, content: `${existing}${existing ? '<p><br></p>' : ''}${markdownToHtml(addition)}` };
     });
     const tooLarge = nextSections.find((section) => section.content.length > 50000);
     if (tooLarge) {
@@ -275,43 +330,40 @@ export default function ResearchNotebook({ project, papers, headers, onDiscover,
     setAiDraft(null);
   };
   const currentContent = activeSection?.content || '';
-  const insertAtCursor = (value: string) => {
-    if (!activeSection || activeSection.id === 'references' || status === 'conflict') return;
-    const editor = editorRef.current;
-    const start = editor?.selectionStart ?? currentContent.length;
-    const end = editor?.selectionEnd ?? start;
-    const next = currentContent.slice(0, start) + value + currentContent.slice(end);
-    updateSection(activeSection.id, next);
-    requestAnimationFrame(() => {
-      if (!editorRef.current) return;
-      const position = start + value.length;
-      editorRef.current.focus();
-      editorRef.current.setSelectionRange(position, position);
-    });
+  useEffect(() => { if (editorRef.current) editorRef.current.innerHTML = sanitizeNotebookHtml(currentContent); }, [activeSection?.id]);
+  const captureEditorSelection = () => { const selection = window.getSelection(); if (selection?.rangeCount && editorRef.current?.contains(selection.anchorNode)) editorSelectionRef.current = selection.getRangeAt(0).cloneRange(); };
+  const restoreEditorSelection = () => { const selection = window.getSelection(); if (selection && editorSelectionRef.current && editorRef.current?.contains(editorSelectionRef.current.commonAncestorContainer)) { selection.removeAllRanges(); selection.addRange(editorSelectionRef.current); } };
+  const commitEditor = () => { if (activeSection && editorRef.current) updateSection(activeSection.id, sanitizeNotebookHtml(editorRef.current.innerHTML)); };
+  const runEditorCommand = (command: string, value?: string) => {
+    if (status === 'conflict' || !editorRef.current) return;
+    editorRef.current.focus(); restoreEditorSelection();
+    document.execCommand(command, false, value);
+    captureEditorSelection();
+    commitEditor();
   };
-  const wrapSelection = (before: string, after = before) => {
-    if (status === 'conflict') return;
-    const editor = editorRef.current;
-    const start = editor?.selectionStart ?? currentContent.length;
-    const end = editor?.selectionEnd ?? start;
-    const selected = currentContent.slice(start, end) || 'text';
-    const wrapped = `${before}${selected}${after}`;
-    const next = currentContent.slice(0, start) + wrapped + currentContent.slice(end);
-    if (activeSection) updateSection(activeSection.id, next);
-    requestAnimationFrame(() => {
-      if (!editorRef.current) return;
-      editorRef.current.focus();
-      editorRef.current.setSelectionRange(start + before.length, start + before.length + selected.length);
-    });
+  const applyInlineStyle = (property: 'color' | 'font-size' | 'font-family', value: string) => {
+    if (status === 'conflict' || !editorRef.current) return;
+    const editor = editorRef.current; editor.focus(); restoreEditorSelection();
+    const selection = window.getSelection();
+    if (!selection) return;
+    let range = selection.rangeCount ? selection.getRangeAt(0) : document.createRange();
+    if (!editor.contains(range.commonAncestorContainer)) { range.selectNodeContents(editor); }
+    if (range.collapsed) {
+      let block: Node = range.startContainer;
+      while (block.parentNode && block.parentNode !== editor && !/^(P|DIV|H[1-6]|LI|BLOCKQUOTE)$/.test((block as Element).tagName || '')) block = block.parentNode;
+      if (block !== editor && block.parentNode) range.selectNodeContents(block);
+    }
+    const wrapper = document.createElement('span'); wrapper.style.setProperty(property, value);
+    try { wrapper.appendChild(range.cloneContents()); selection.removeAllRanges(); selection.addRange(range); document.execCommand('insertHTML', false, wrapper.outerHTML); } catch { return; }
+    captureEditorSelection();
+    commitEditor();
   };
+  const insertAtCursor = (value: string) => { if (status !== 'conflict') runEditorCommand('insertText', value); };
+  const setHeading = (level: number) => runEditorCommand('formatBlock', `h${level}`);
+  const setAlignment = (alignment: 'left' | 'center' | 'right' | 'justify') => runEditorCommand(`justify${alignment[0].toUpperCase()}${alignment.slice(1)}`);
   const addCitation = (paper: NotebookPaper) => {
     if (!activeSection || activeSection.id === 'references' || status === 'conflict') return;
-    const editor = editorRef.current;
-    const start = editor?.selectionStart ?? currentContent.length;
-    const end = editor?.selectionEnd ?? start;
-    const prefix = start > 0 && !/\s$/.test(currentContent.slice(0, start)) ? ' ' : '';
-    const citation = `${prefix}${inTextCitation(paper, notebook?.citationStyle || 'APA')} `;
-    insertAtCursor(citation);
+    insertAtCursor(`${inTextCitation(paper, notebook?.citationStyle || 'APA')} `);
   };
   const changeCitationStyle = (citationStyle: Notebook['citationStyle']) => {
     updateNotebook((current) => ({ ...current, citationStyle }));
@@ -345,8 +397,8 @@ export default function ResearchNotebook({ project, papers, headers, onDiscover,
   };
   const insertAiDraft = () => {
     if (!aiDraft || !activeSection || activeSection.id === 'references') return;
-    const separator = currentContent.trim() ? '\n\n' : '';
-    updateSection(activeSection.id, `${currentContent}${separator}${aiDraft.text}`);
+    const existing = sanitizeNotebookHtml(currentContent);
+    updateSection(activeSection.id, `${existing}${existing ? '<p><br></p>' : ''}${markdownToHtml(aiDraft.text)}`);
     setAiDraft(null);
   };
   const reloadLatest = () => {
@@ -375,7 +427,7 @@ export default function ResearchNotebook({ project, papers, headers, onDiscover,
       `# ${project.title}`,
       project.topic ? `\n${project.topic}` : '',
       ...notebook.sections.filter((section) => section.id !== 'references')
-        .map((section) => `\n## ${section.title}\n\n${section.content || '_Not drafted yet._'}`),
+        .map((section) => `\n## ${section.title}\n\n${section.content ? new DOMParser().parseFromString(sanitizeNotebookHtml(section.content), 'text/html').body.innerText : '_Not drafted yet._'}`),
       '\n## References',
       ...(sourcePapers.length ? sourcePapers.map((paper) => `\n- ${bibliographyEntry(paper, notebook.citationStyle)}`) : ['\n_No project sources saved._']),
     ].join('\n');
@@ -432,16 +484,26 @@ export default function ResearchNotebook({ project, papers, headers, onDiscover,
           <div className="notebook-paper-rule"/>
           <header className="notebook-section-heading"><div><span>SECTION {String(notebook.sections.findIndex((section) => section.id === activeSection?.id) + 1).padStart(2, '0')} / {String(notebook.sections.length).padStart(2, '0')}</span><h2>{activeSection?.title}</h2></div><label className="notebook-citation-style">Citation style<select aria-label="Citation style" value={notebook.citationStyle} disabled={status === 'conflict'} onChange={(event) => changeCitationStyle(event.target.value as Notebook['citationStyle'])}><option>APA</option><option>MLA</option><option>Chicago</option></select></label></header>
           {activeSection?.id === 'references' ? <div className="notebook-bibliography" aria-label="Project bibliography">{sourcePapers.length ? sourcePapers.map((paper, index) => <div className="notebook-reference" key={paper._id || `${paper.title}-${index}`}><span className="notebook-reference-number">[{index + 1}]</span><p>{bibliographyEntry(paper, notebook.citationStyle)}</p>{safeSourceUrl(paper) && <a href={safeSourceUrl(paper)} target="_blank" rel="noreferrer">Open source</a>}</div>) : <div className="notebook-empty-references"><BookOpen size={20}/><p>No sources are linked to this project yet.</p><button type="button" className="button secondary" onClick={onDiscover}>Find and add literature</button></div>}</div> : <>
-            <div className="notebook-editor-toolbar" role="toolbar" aria-label="Markdown formatting">
-              <button type="button" aria-label="Bold selected text" title="Bold" disabled={status === 'conflict'} onMouseDown={(event) => event.preventDefault()} onClick={() => wrapSelection('**')}><Bold size={15}/></button>
-              <button type="button" aria-label="Italicize selected text" title="Italic" disabled={status === 'conflict'} onMouseDown={(event) => event.preventDefault()} onClick={() => wrapSelection('*')}><Italic size={15}/></button>
-              <button type="button" aria-label="Add a heading" title="Heading" disabled={status === 'conflict'} onMouseDown={(event) => event.preventDefault()} onClick={() => insertAtCursor('\n## ')}><Heading2 size={16}/></button>
-              <button type="button" aria-label="Add a list item" title="List item" disabled={status === 'conflict'} onMouseDown={(event) => event.preventDefault()} onClick={() => insertAtCursor('\n- ')}><List size={16}/></button>
+            <div className="notebook-editor-toolbar" role="toolbar" aria-label="Rich-text formatting">
+              <button type="button" aria-label="Bold selected text" title="Bold (Ctrl+B)" disabled={status === 'conflict'} onMouseDown={(event) => { captureEditorSelection(); event.preventDefault(); }} onClick={() => runEditorCommand('bold')}><Bold size={15}/></button>
+              <button type="button" aria-label="Italicize selected text" title="Italic (Ctrl+I)" disabled={status === 'conflict'} onMouseDown={(event) => { captureEditorSelection(); event.preventDefault(); }} onClick={() => runEditorCommand('italic')}><Italic size={15}/></button>
+              <select aria-label="Heading level" title="Heading level" disabled={status === 'conflict'} value="" onMouseDown={captureEditorSelection} onChange={(event) => { restoreEditorSelection(); if (event.target.value) setHeading(Number(event.target.value)); event.currentTarget.value = ''; }}><option value="">Heading</option>{[1,2,3,4,5,6].map(level => <option key={level} value={level}>H{level}</option>)}</select>
+              <button type="button" aria-label="Bulleted list" title="Bulleted list" disabled={status === 'conflict'} onMouseDown={(event) => { captureEditorSelection(); event.preventDefault(); }} onClick={() => runEditorCommand('insertUnorderedList')}><List size={16}/></button>
+              <button type="button" aria-label="Numbered list" title="Numbered list" disabled={status === 'conflict'} onMouseDown={(event) => { captureEditorSelection(); event.preventDefault(); }} onClick={() => runEditorCommand('insertOrderedList')}>1.</button>
+              <button type="button" aria-label="Block quote" title="Block quote" disabled={status === 'conflict'} onMouseDown={(event) => { captureEditorSelection(); event.preventDefault(); }} onClick={() => runEditorCommand('formatBlock', 'blockquote')}><Quote size={15}/></button>
+              <span className="notebook-toolbar-divider"/>
+              <button type="button" aria-label="Align left" title="Align left" disabled={status === 'conflict'} onMouseDown={(event) => { captureEditorSelection(); event.preventDefault(); }} onClick={() => setAlignment('left')}><AlignLeft size={15}/></button>
+              <button type="button" aria-label="Align center" title="Align center" disabled={status === 'conflict'} onMouseDown={(event) => { captureEditorSelection(); event.preventDefault(); }} onClick={() => setAlignment('center')}><AlignCenter size={15}/></button>
+              <button type="button" aria-label="Align right" title="Align right" disabled={status === 'conflict'} onMouseDown={(event) => { captureEditorSelection(); event.preventDefault(); }} onClick={() => setAlignment('right')}><AlignRight size={15}/></button>
+              <button type="button" aria-label="Justify text" title="Justify text" disabled={status === 'conflict'} onMouseDown={(event) => { captureEditorSelection(); event.preventDefault(); }} onClick={() => setAlignment('justify')}><AlignJustify size={15}/></button>
+              <label className="notebook-format-control" title="Text color">Color<input aria-label="Text color" type="color" defaultValue="#313a3a" disabled={status === 'conflict'} onMouseDown={captureEditorSelection} onChange={(event) => applyInlineStyle('color', event.target.value)}/></label>
+              <select aria-label="Font family" title="Font family" defaultValue="" disabled={status === 'conflict'} onMouseDown={captureEditorSelection} onChange={(event) => { restoreEditorSelection(); if (event.target.value) applyInlineStyle('font-family', event.target.value); event.target.value = ''; }}><option value="">Font</option><option value="Georgia,serif">Serif</option><option value="Arial,sans-serif">Arial</option><option value="'Courier New',monospace">Monospace</option></select>
+              <select aria-label="Font size" title="Font size" defaultValue="" disabled={status === 'conflict'} onMouseDown={captureEditorSelection} onChange={(event) => { restoreEditorSelection(); if (event.target.value) applyInlineStyle('font-size', `${event.target.value}px`); event.target.value = ''; }}><option value="">Size</option>{[12,14,16,18,20,24,28,32].map(size => <option key={size} value={size}>{size}px</option>)}</select>
               <span className="notebook-toolbar-divider"/>
               <button type="button" className="notebook-ai-button" onClick={() => void requestAiDraft()} disabled={generating || usableSources.length === 0 || status === 'conflict'} title={usableSources.length ? 'Draft a source-grounded section for review' : 'Add source text to this project to enable AI drafting'}><Sparkles size={14}/>{generating ? 'Drafting…' : 'Draft with AI'}</button>
             </div>
             <label className="notebook-editor-label" htmlFor="notebook-section-editor">{activeSection?.title} draft</label>
-            <textarea id="notebook-section-editor" ref={editorRef} className="notebook-editor" value={currentContent} onChange={(event) => activeSection && updateSection(activeSection.id, event.target.value)} placeholder={`Begin drafting ${activeSection?.title.toLowerCase()}…\n\nBuild claims from your saved sources and mark any remaining questions.`} readOnly={status === 'conflict'} spellCheck/>
+            <div id="notebook-section-editor" ref={editorRef} className="notebook-editor" contentEditable={status !== 'conflict'} role="textbox" aria-multiline="true" aria-label={`${activeSection?.title} draft`} data-placeholder={`Begin drafting ${activeSection?.title.toLowerCase()}…`} onInput={() => { captureEditorSelection(); commitEditor(); }} onMouseUp={captureEditorSelection} onKeyUp={captureEditorSelection} onBlur={commitEditor} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); commitEditor(); } }} spellCheck suppressContentEditableWarning/>
             <div className="notebook-editor-footer"><span>{wordCount(currentContent).toLocaleString()} words in this section</span><span>Autosaves as you write</span></div>
             {aiError && <div className="notebook-ai-error" role="alert">{aiError}</div>}
             {aiDraft && <div className="notebook-ai-preview"><div className="notebook-ai-preview-heading"><div><Sparkles size={15}/><strong>AI draft · review before adding</strong></div><button type="button" className="notebook-dismiss" aria-label="Dismiss AI draft" onClick={() => setAiDraft(null)}>×</button></div><p className="notebook-ai-provenance">Generated using {usableSources.length} project publication{usableSources.length === 1 ? '' : 's'} with source text. Verify every claim before publication.</p><pre>{aiDraft.text}</pre>{aiDraft.evidence.length > 0 && <div className="notebook-ai-evidence"><strong>Source evidence supplied</strong>{aiDraft.evidence.map((item, index) => <blockquote key={`${item.sourceLocation}-${index}`}><q>{item.quote}</q><small>{item.claim} · {item.sourceLocation}</small></blockquote>)}</div>}{aiDraft.limitations.length > 0 && <p className="notebook-ai-limitations"><strong>Limitations:</strong> {aiDraft.limitations.join(' ')}</p>}<button type="button" className="button primary" onClick={insertAiDraft}>Add draft to section</button></div>}
@@ -459,7 +521,7 @@ export default function ResearchNotebook({ project, papers, headers, onDiscover,
     <article className="notebook-print-document">
       <h1>{project.title}</h1>
       {project.topic && <p>{project.topic}</p>}
-      {notebook.sections.filter((section) => section.id !== 'references').map((section) => <section key={section.id}><h2>{section.title}</h2><p>{section.content || 'Not drafted yet.'}</p></section>)}
+      {notebook.sections.filter((section) => section.id !== 'references').map((section) => <section key={section.id}><h2>{section.title}</h2><div dangerouslySetInnerHTML={{ __html: sanitizeNotebookHtml(section.content || '<p>Not drafted yet.</p>') }}/></section>)}
       <section><h2>References</h2>{sourcePapers.length ? sourcePapers.map((paper, index) => <p className="notebook-print-reference" key={paper._id || `${paper.title}-${index}`}>{bibliographyEntry(paper, notebook.citationStyle)}</p>) : <p>No project sources saved.</p>}</section>
     </article>
   </section>;

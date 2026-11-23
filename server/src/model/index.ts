@@ -15,12 +15,23 @@ const userSchema = new Schema({
 type UserRecord = InferSchemaType<typeof userSchema>;
 
 const projectSchema = new Schema({
-  title: { type: String, required: true, maxlength: 200 }, topic: String, description: String,
-  objectives: String, keywords: [String], domain: String,
-  status: { type: String, default: 'Active' },
+  title: { type: String, required: true, trim: true, maxlength: 200 },
+  topic: { type: String, trim: true, maxlength: 300, default: '' },
+  description: { type: String, trim: true, maxlength: 5000, default: '' },
+  objectives: { type: [String], default: [] },
+  keywords: { type: [String], default: [] },
+  domain: { type: String, trim: true, maxlength: 150, default: '' },
+  status: {
+    type: String,
+    enum: ['planning', 'collecting', 'analyzing', 'reviewing', 'completed', 'archived', 'Active', 'Planning', 'Completed', 'Archived'],
+    default: 'planning',
+  },
   workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', index: true },
-  ownerId: { type: Schema.Types.ObjectId, required: true, index: true },
+  ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  isDemo: { type: Boolean, default: false },
+  guided: { type: Boolean, default: false },
 }, { timestamps: true });
+projectSchema.index({ ownerId: 1, workspaceId: 1, createdAt: -1 });
 
 const paperSchema = new Schema({
   title: { type: String, required: true, maxlength: 500 }, authors: [String], abstract: String,
@@ -67,11 +78,15 @@ const aiFeatureResultSchema = new Schema({
 }, { timestamps: true });
 
 const questionSchema = new Schema({
-  question: { type: String, required: true }, motivation: String, relatedGapId: String,
-  supportingPaperIds: [String], proposedMethodology: String, feasibility: String, status: String,
+  question: { type: String, required: true, trim: true, maxlength: 2000 }, motivation: { type: String, maxlength: 5000 }, relatedGapId: String,
+  supportingPaperIds: { type: [String], default: [] }, proposedMethodology: { type: String, maxlength: 5000 }, feasibility: String,
+  researchObjective: { type: String, maxlength: 500 }, status: { type: String, default: 'saved' },
+  origin: { type: String, enum: ['researcher', 'gemini'], default: 'researcher' },
+  projectId: { type: Schema.Types.ObjectId, ref: 'Project', index: true },
   workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', index: true },
   ownerId: { type: Schema.Types.ObjectId, index: true },
 }, { timestamps: true });
+questionSchema.index({ ownerId: 1, workspaceId: 1, projectId: 1, status: 1, createdAt: -1 });
 
 const reportSchema = new Schema({
   projectId: String, title: String, reportContent: String, references: [String],
@@ -200,10 +215,23 @@ type LiteratureReviewDocumentRecord = LiteratureReviewVersionRecord & {
   updatedAt: Date;
 };
 
+const workspaceProfileSchema = new Schema({
+  name: { type: String, trim: true, maxlength: 100, default: '' },
+  institution: { type: String, trim: true, maxlength: 160, default: '' },
+  bio: { type: String, trim: true, maxlength: 1000, default: '' },
+  avatar: {
+    data: Buffer,
+    contentType: String,
+    updatedAt: Date,
+  },
+}, { _id: false });
+
 const workspaceSchema = new Schema({
   name: { type: String, required: true, trim: true, maxlength: 60 },
   nameKey: { type: String, required: true },
   isDefault: { type: Boolean, default: false },
+  profile: { type: workspaceProfileSchema, default: () => ({}) },
+  profileInitialized: { type: Boolean, default: false },
   ownerId: { type: Schema.Types.ObjectId, required: true, index: true },
 }, { timestamps: true });
 workspaceSchema.index({ ownerId: 1, nameKey: 1 }, { unique: true });

@@ -12,15 +12,18 @@ import { isDatabaseConnected } from '../Config/db.js';
 import citationRoutes from './citationRoutes.js';
 import researchGapRoutes from './researchGapRoutes.js';
 import { searchProvider, type Provider } from '../Integrations/providers.js';
-import { getOpenAlexTrends } from '../Integrations/openAlex.js';
+import { getOpenAlexTrends, searchRecentOpenAlex } from '../Integrations/openAlex.js';
+import { searchRecentCrossref } from '../Integrations/crossref.js';
 import { importBody, paperTrendsQuery, searchPapersQuery } from './schemas.js';
+import { projectSchema } from '../Validators/projectValidator.js';
 import { recommendSemanticScholar } from '../Integrations/semanticScholar.js';
 import { extractPublicationIdentifiers, identifiersFromSource, normalizeDoi } from '../Integrations/publicationIdentifiers.js';
 import { enqueuePaperEnrichment } from '../Services/paperEnrichmentService.js';
 import { sendPasswordResetEmail } from '../Services/email.service.js';
 import aiRoutes, { userAiLimit } from '../AI/Routes/ai.routes.js';
 import { compareSavedPapers } from '../AI/Services/comparisonAnalysis.service.js';
-import { createWorkspace, renameWorkspace, resolveWorkspace } from '../Services/workspaceService.js';
+import { generateFeatureResult } from '../AI/Services/featureGeneration.service.js';
+import { createWorkspace, deleteWorkspace, renameWorkspace, resolveWorkspace } from '../Services/workspaceService.js';
 import { initialLiteratureReviewSections, isValidEditorDocument, sourceContainsEvidenceQuote } from '../Services/literatureReviewWorkspaceService.js';
 import {
   formatReportReferences, generateStructuredReport, renderReportMarkdown, reportModules,
@@ -80,7 +83,7 @@ const credentials = z.object({
   password: z.string().min(8).max(100),
 });
 const profileSchema = z.object({
-  name: z.string().trim().min(1).max(100).optional(),
+  name: z.string().trim().max(100).optional(),
   institution: z.string().trim().max(160).optional(),
   bio: z.string().trim().max(1000).optional(),
   preferences: z.object({
@@ -95,6 +98,31 @@ const publicUser = (user: any) => ({
   institution: user.institution || '', bio: user.bio || '', preferences: user.preferences || { theme: 'dark', notifications: {} },
   hasAvatar: Boolean(user.avatar?.data),
 });
+const publicWorkspaceProfile = (workspace: any) => ({
+  name: workspace.profile?.name || '',
+  institution: workspace.profile?.institution || '',
+  bio: workspace.profile?.bio || '',
+  hasAvatar: Boolean(workspace.profile?.avatar?.data),
+});
+async function loadWorkspaceProfile(ownerId: string, workspaceId: string) {
+  const workspace = await Workspace.findOne({ _id: workspaceId, ownerId }).exec();
+  if (!workspace) return null;
+
+  if (!workspace.profileInitialized) {
+    if (workspace.isDefault) {
+      const user = await User.findById(ownerId).select('+avatar').exec();
+      workspace.profile = {
+        name: user?.name || '',
+        institution: user?.institution || '',
+        bio: user?.bio || '',
+        avatar: user?.avatar,
+      } as typeof workspace.profile;
+    }
+    workspace.profileInitialized = true;
+    await workspace.save();
+  }
+  return workspace;
+}
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 async function sendPasswordReset(to: string, resetUrl: string): Promise<void> {
   const webhook = process.env.PASSWORD_RESET_WEBHOOK_URL;
@@ -107,12 +135,6 @@ async function sendPasswordReset(to: string, resetUrl: string): Promise<void> {
   }
   await sendPasswordResetEmail(to, resetUrl);
 }
-const projectSchema = z.object({
-  title: z.string().min(1).max(200), topic: z.string().max(300).optional(),
-  description: z.string().max(5000).optional(), objectives: z.string().max(5000).optional(),
-  keywords: z.array(z.string().max(100)).max(30).optional(), domain: z.string().max(150).optional(),
-  status: z.string().max(50).optional(),
-});
 const projectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid project identifier.');
 const reportCreateSchema = z.object({
   projectId: projectIdSchema,
@@ -382,23 +404,57 @@ router.get('/auth/me', requireDatabase, authenticate, wrap(async (req, res) => {
   return user ? res.json({ user: publicUser(user) }) : res.status(404).json({ error: 'Account not found.' });
 }));
 
+router.get('/auth/profile', requireDatabase, authenticate, wrap(async (req, res) => {
+  const workspace = await loadWorkspaceProfile(req.userId!, req.workspaceId!);
+  return workspace
+    ? res.json({ profile: publicWorkspaceProfile(workspace) })
+    : res.status(404).json({ error: 'Workspace not found.' });
+}));
+
 router.put('/auth/profile', requireDatabase, authenticate, wrap(async (req, res) => {
-  const user = await User.findByIdAndUpdate(req.userId, { $set: profileSchema.parse(req.body) }, { new: true, runValidators: true });
-  return user ? res.json({ user: publicUser(user) }) : res.status(404).json({ error: 'Account not found.' });
+  const parsed = profileSchema.parse(req.body);
+  const workspace = await loadWorkspaceProfile(req.userId!, req.workspaceId!);
+  if (!workspace) return res.status(404).json({ error: 'Workspace not found.' });
+
+  const profileUpdates: Record<string, unknown> = { profileInitialized: true };
+  if (parsed.name !== undefined) profileUpdates['profile.name'] = parsed.name;
+  if (parsed.institution !== undefined) profileUpdates['profile.institution'] = parsed.institution;
+  if (parsed.bio !== undefined) profileUpdates['profile.bio'] = parsed.bio;
+  const updatedWorkspace = await Workspace.findOneAndUpdate(
+    { _id: workspace._id, ownerId: req.userId },
+    { $set: profileUpdates },
+    { new: true, runValidators: true },
+  ).exec();
+  const user = parsed.preferences
+    ? await User.findByIdAndUpdate(req.userId, { $set: { preferences: parsed.preferences } }, { new: true, runValidators: true })
+    : await User.findById(req.userId);
+
+  return user && updatedWorkspace
+    ? res.json({ user: publicUser(user), profile: publicWorkspaceProfile(updatedWorkspace) })
+    : res.status(404).json({ error: 'Account or workspace not found.' });
 }));
 
 router.post('/auth/avatar', requireDatabase, authenticate, avatarUpload.single('avatar'), wrap(async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Upload a JPG, PNG, or WebP image up to 2 MB.' });
-  const user = await User.findByIdAndUpdate(req.userId, { $set: { avatar: { data: req.file.buffer, contentType: req.file.mimetype, updatedAt: new Date() } } }, { new: true });
-  return user ? res.json({ user: publicUser(user) }) : res.status(404).json({ error: 'Account not found.' });
+  const workspace = await loadWorkspaceProfile(req.userId!, req.workspaceId!);
+  if (!workspace) return res.status(404).json({ error: 'Workspace not found.' });
+  const updatedWorkspace = await Workspace.findOneAndUpdate(
+    { _id: workspace._id, ownerId: req.userId },
+    { $set: { 'profile.avatar': { data: req.file.buffer, contentType: req.file.mimetype, updatedAt: new Date() }, profileInitialized: true } },
+    { new: true, runValidators: true },
+  ).exec();
+  const user = await User.findById(req.userId);
+  return user && updatedWorkspace
+    ? res.json({ user: publicUser(user), profile: publicWorkspaceProfile(updatedWorkspace) })
+    : res.status(404).json({ error: 'Account or workspace not found.' });
 }));
 
 router.get('/auth/avatar', requireDatabase, authenticate, wrap(async (req, res) => {
-  const user = await User.findById(req.userId).select('+avatar');
-  if (!user?.avatar?.data) return res.status(404).end();
-  res.setHeader('Content-Type', user.avatar.contentType || 'application/octet-stream');
+  const workspace = await loadWorkspaceProfile(req.userId!, req.workspaceId!);
+  if (!workspace?.profile?.avatar?.data) return res.status(404).end();
+  res.setHeader('Content-Type', workspace.profile.avatar.contentType || 'application/octet-stream');
   res.setHeader('Cache-Control', 'private, no-store');
-  return res.send(user.avatar.data);
+  return res.send(workspace.profile.avatar.data);
 }));
 
 router.post('/auth/forgot-password', requireDatabase, wrap(async (req, res) => {
@@ -453,6 +509,8 @@ router.put('/workspaces/:id', requireDatabase, authenticate, wrap(async (req, re
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Enter a workspace name.' });
   return res.json(await renameWorkspace(req.userId!, req.params.id, parsed.data.name));
 }));
+router.delete('/workspaces/:id', requireDatabase, authenticate, wrap(async (req, res) =>
+  res.json(await deleteWorkspace(req.userId!, req.params.id))));
 
 // Projects
 router.get('/projects', requireDatabase, authenticate, wrap(async (req, res) => {
@@ -681,6 +739,51 @@ router.get('/papers/search', wrap(async (req, res) => {
   const result = await searchProvider(parsed.provider as Provider, { ...parsed, q: [parsed.q, parsed.title].filter(Boolean).join(' '), openAccess: parsed.openAccess === 'true' });
   return res.json({ provider: parsed.provider, ...result });
 }));
+router.get('/papers/recent', wrap(async (req, res) => {
+  const { days, perPage } = z.object({
+    days: z.coerce.number().int().min(1).max(7).default(1),
+    perPage: z.coerce.number().int().min(1).max(25).default(20),
+  }).parse(req.query);
+  const today = new Date();
+  const toDate = today.toISOString().slice(0, 10);
+  const fromDate = new Date(Date.UTC(
+    today.getUTCFullYear(),
+    today.getUTCMonth(),
+    today.getUTCDate() - days + 1,
+  )).toISOString().slice(0, 10);
+  const providerResults = await Promise.allSettled([
+    searchRecentOpenAlex(fromDate, toDate, perPage),
+    searchRecentCrossref(fromDate, toDate, perPage),
+  ]);
+  const available = providerResults.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+  if (!available.length) {
+    return res.status(502).json({ error: 'Recent publication feeds are temporarily unavailable. Try again shortly.' });
+  }
+
+  const unique = new Map<string, (typeof available)[number]['results'][number]>();
+  for (const provider of available) {
+    for (const paper of provider.results) {
+      const key = paper.DOI?.toLowerCase().replace(/^https?:\/\/doi\.org\//, '')
+        || paper.title.trim().toLowerCase();
+      if (!unique.has(key)) unique.set(key, paper);
+    }
+  }
+  const results = [...unique.values()]
+    .sort((a, b) => (b.publicationDate || '').localeCompare(a.publicationDate || ''))
+    .slice(0, perPage * available.length);
+  const unavailable = providerResults.filter((result) => result.status === 'rejected').length;
+  return res.json({
+    results,
+    fromDate,
+    toDate,
+    fetchedAt: new Date().toISOString(),
+    sources: available.map((provider) => provider.provider),
+    notes: [
+      'Worldwide records are aggregated from OpenAlex and Crossref. Provider indexing can lag publication, and this feed is not a complete or instantaneous census of every paper.',
+      ...(unavailable ? [`${unavailable} academic source(s) were unavailable for this refresh.`] : []),
+    ],
+  });
+}));
 router.get('/papers/trends', wrap(async (req, res) => {
   const parsed = paperTrendsQuery.parse(req.query);
   return res.json(await getOpenAlexTrends(parsed.q, parsed.yearFrom, parsed.yearTo));
@@ -805,11 +908,133 @@ router.post('/compare', requireDatabase, authenticate, userAiLimit, wrap(async (
 }));
 
 // Questions and reports
-router.get('/questions', requireDatabase, authenticate, wrap(async (req, res) =>
-  res.json({ items: await Question.find({ ownerId: req.userId, workspaceId: req.workspaceId }).limit(100) })));
+router.get('/questions', requireDatabase, authenticate, wrap(async (req, res) => {
+  const query = z.object({ projectId: projectIdSchema.optional(), status: z.enum(['draft', 'saved', 'archived']).optional() }).parse(req.query);
+  const base: Record<string, unknown> = { ownerId: req.userId, workspaceId: req.workspaceId };
+  const filter: Record<string, unknown> = { ...base };
+  if (query.projectId) filter.projectId = query.projectId;
+  if (query.status) filter.status = query.status;
+  const [items, unassigned] = await Promise.all([
+    Question.find(filter).sort({ updatedAt: -1, createdAt: -1 }).limit(200).lean(),
+    query.projectId ? Question.find({ ...base, projectId: { $in: [null] }, ...(query.status ? { status: query.status } : {}) }).sort({ updatedAt: -1, createdAt: -1 }).limit(100).lean() : Promise.resolve([]),
+  ]);
+  return res.json({ items, unassigned });
+}));
+router.get('/questions/context', requireDatabase, authenticate, wrap(async (req, res) => {
+  const projectId = projectIdSchema.parse(req.query.projectId);
+  const project: any = await Project.findOne({ _id: projectId, ownerId: req.userId, workspaceId: req.workspaceId }).lean();
+  if (!project) return res.status(404).json({ error: 'Project not found in this workspace.' });
+  const [papers, gaps] = await Promise.all([
+    Paper.find({ projectId, ownerId: req.userId, workspaceId: req.workspaceId }).select('title authors publicationYear venue doi abstract publicationUrl').sort({ updatedAt: -1 }).limit(30).lean(),
+    ResearchGap.find({ projectId, ownerId: req.userId, workspaceId: req.workspaceId }).select('title description category supportingPaperIds').sort({ updatedAt: -1 }).limit(30).lean(),
+  ]);
+  const analyses = papers.length ? await Analysis.find({ paperId: { $in: papers.map((paper: any) => paper._id) }, ownerId: req.userId, workspaceId: req.workspaceId }).select('paperId researchObjective findings limitations futureWork').sort({ updatedAt: -1 }).lean() : [];
+  const analysisByPaper = new Map(analyses.map((analysis: any) => [String(analysis.paperId), analysis]));
+  return res.json({
+    project: { id: String(project._id), title: project.title, topic: project.topic || '', problem: project.description || '', objectives: (project.objectives || []).join('\n') },
+    gaps: gaps.map((gap: any) => ({ id: String(gap._id), title: gap.title, description: gap.description, category: gap.category || '' })),
+    publications: papers.map((paper: any) => {
+      const analysis: any = analysisByPaper.get(String(paper._id));
+      return { id: String(paper._id), title: paper.title, authors: paper.authors || [], year: paper.publicationYear, venue: paper.venue || '', doi: paper.doi || '', url: paper.publicationUrl || '', abstract: paper.abstract || '', findings: analysis?.findings || '', limitations: analysis?.limitations || '', futureWork: analysis?.futureWork || '', researchObjective: analysis?.researchObjective || '' };
+    }),
+  });
+}));
 router.post('/questions', requireDatabase, authenticate, wrap(async (req, res) => {
-  const question = z.string().min(5).max(2000).parse(req.body.question);
-  return res.status(201).json(await Question.create({ question, ownerId: req.userId, workspaceId: req.workspaceId, status: 'Proposed' }));
+  const body = z.object({
+    projectId: projectIdSchema, question: z.string().trim().min(10).max(2000),
+    researchObjective: z.string().trim().max(500).optional(), relatedGapId: projectIdSchema.optional(),
+    supportingPaperIds: z.array(projectIdSchema).max(20).default([]),
+    motivation: z.string().trim().max(5000).optional(), proposedMethodology: z.string().trim().max(5000).optional(),
+    status: z.enum(['draft', 'saved']).default('saved'), origin: z.enum(['researcher', 'gemini']).default('researcher'),
+  }).strict().parse(req.body);
+  const project = await Project.exists({ _id: body.projectId, ownerId: req.userId, workspaceId: req.workspaceId });
+  if (!project) return res.status(404).json({ error: 'Project not found in this workspace.' });
+  if (body.relatedGapId && !await ResearchGap.exists({ _id: body.relatedGapId, projectId: body.projectId, ownerId: req.userId, workspaceId: req.workspaceId })) return res.status(400).json({ error: 'The selected research gap is not part of this project.' });
+  if (body.supportingPaperIds.length) {
+    const count = await Paper.countDocuments({ _id: { $in: body.supportingPaperIds }, projectId: body.projectId, ownerId: req.userId, workspaceId: req.workspaceId });
+    if (count !== new Set(body.supportingPaperIds).size) return res.status(400).json({ error: 'One or more supporting publications are unavailable in this project.' });
+  }
+  const duplicate = await Question.findOne({ projectId: body.projectId, ownerId: req.userId, workspaceId: req.workspaceId, question: body.question }).lean();
+  if (duplicate) return res.json({ question: duplicate, alreadyExists: true });
+  const question = await Question.create({ ...body, ownerId: req.userId, workspaceId: req.workspaceId });
+  return res.status(201).json({ question });
+}));
+router.patch('/questions/:id', requireDatabase, authenticate, wrap(async (req, res) => {
+  const id = projectIdSchema.parse(req.params.id);
+  const body = z.object({
+    projectId: projectIdSchema.optional(),
+    question: z.string().trim().min(10).max(2000).optional(),
+    researchObjective: z.string().trim().max(500).nullable().optional(), relatedGapId: projectIdSchema.nullable().optional(),
+    supportingPaperIds: z.array(projectIdSchema).max(20).optional(), motivation: z.string().trim().max(5000).nullable().optional(),
+    proposedMethodology: z.string().trim().max(5000).nullable().optional(), status: z.enum(['draft', 'saved', 'archived']).optional(),
+  }).strict().refine((value) => Object.keys(value).length > 0, 'Provide at least one question field to update.').parse(req.body);
+  const current = await Question.findOne({ _id: id, ownerId: req.userId, workspaceId: req.workspaceId });
+  if (!current) return res.status(404).json({ error: 'Research question not found.' });
+  if (body.projectId && !await Project.exists({ _id: body.projectId, ownerId: req.userId, workspaceId: req.workspaceId })) return res.status(404).json({ error: 'Project not found in this workspace.' });
+  if (body.projectId && current.projectId && String(current.projectId) !== body.projectId) return res.status(409).json({ error: 'A question already linked to a project cannot be moved.' });
+  const projectId = String(body.projectId || current.projectId || '');
+  if (body.projectId && !current.projectId) {
+    const duplicate = await Question.exists({ _id: { $ne: id }, projectId: body.projectId, ownerId: req.userId, workspaceId: req.workspaceId, question: current.question });
+    if (duplicate) return res.status(409).json({ error: 'This project already contains the same question. Review that record before assigning the unassigned question.' });
+    const legacyGapId = current.relatedGapId ? projectIdSchema.safeParse(String(current.relatedGapId)) : null;
+    if (current.relatedGapId && (!legacyGapId?.success || !await ResearchGap.exists({ _id: legacyGapId.data, projectId, ownerId: req.userId, workspaceId: req.workspaceId }))) return res.status(400).json({ error: 'This unassigned question links to a research gap outside the selected project. Review its evidence before assigning it.' });
+    const legacyPaperIds: string[] = Array.isArray(current.supportingPaperIds) ? current.supportingPaperIds.map((paperId: unknown) => String(paperId)) : [];
+    if (legacyPaperIds.length) {
+      const validIds = legacyPaperIds.map(paperId => projectIdSchema.safeParse(paperId));
+      if (validIds.some(result => !result.success)) return res.status(400).json({ error: 'This unassigned question contains an invalid publication link. Review its evidence before assigning it.' });
+      const count = await Paper.countDocuments({ _id: { $in: legacyPaperIds }, projectId, ownerId: req.userId, workspaceId: req.workspaceId });
+      if (count !== new Set(legacyPaperIds).size) return res.status(400).json({ error: 'One or more linked publications do not belong to this project. Review the evidence before assigning this question.' });
+    }
+  }
+  if ((body.relatedGapId || body.supportingPaperIds?.length) && !projectId) return res.status(400).json({ error: 'Link the question to a project before adding project evidence.' });
+  if (body.relatedGapId && !await ResearchGap.exists({ _id: body.relatedGapId, projectId, ownerId: req.userId, workspaceId: req.workspaceId })) return res.status(400).json({ error: 'The selected research gap is not part of this project.' });
+  if (body.supportingPaperIds) {
+    const count = await Paper.countDocuments({ _id: { $in: body.supportingPaperIds }, projectId, ownerId: req.userId, workspaceId: req.workspaceId });
+    if (count !== new Set(body.supportingPaperIds).size) return res.status(400).json({ error: 'One or more supporting publications are unavailable in this project.' });
+  }
+  Object.assign(current, body);
+  await current.save();
+  return res.json({ question: current });
+}));
+router.delete('/questions/:id', requireDatabase, authenticate, wrap(async (req, res) => {
+  const id = projectIdSchema.parse(req.params.id);
+  const result = await Question.deleteOne({ _id: id, ownerId: req.userId, workspaceId: req.workspaceId });
+  return result.deletedCount ? res.json({ ok: true }) : res.status(404).json({ error: 'Research question not found.' });
+}));
+router.post('/questions/ai', requireDatabase, authenticate, userAiLimit, wrap(async (req, res) => {
+  const body = z.object({
+    projectId: projectIdSchema,
+    action: z.enum(['generate', 'evaluate', 'refine', 'compare']),
+    question: z.string().trim().max(2000).optional(), questionIds: z.array(projectIdSchema).max(6).optional(),
+  }).strict().parse(req.body);
+  const project: any = await Project.findOne({ _id: body.projectId, ownerId: req.userId, workspaceId: req.workspaceId }).lean();
+  if (!project) return res.status(404).json({ error: 'Project not found in this workspace.' });
+  const [papers, gaps, analyses] = await Promise.all([
+    Paper.find({ projectId: project._id, ownerId: req.userId, workspaceId: req.workspaceId }).select('title authors publicationYear venue doi abstract').limit(20).lean(),
+    ResearchGap.find({ projectId: project._id, ownerId: req.userId, workspaceId: req.workspaceId }).select('title description category supportingPaperIds').limit(20).lean(),
+    Analysis.find({ ownerId: req.userId, workspaceId: req.workspaceId }).select('paperId researchObjective findings limitations futureWork').limit(100).lean(),
+  ]);
+  const paperIds = new Set(papers.map((paper: any) => String(paper._id)));
+  const findings = analyses.filter((analysis: any) => paperIds.has(String(analysis.paperId))).map((analysis: any) => ({ paperId: String(analysis.paperId), researchObjective: analysis.researchObjective, findings: analysis.findings, limitations: analysis.limitations, futureWork: analysis.futureWork }));
+  let comparedQuestions: any[] = [];
+  if (body.questionIds?.length) {
+    comparedQuestions = await Question.find({ _id: { $in: body.questionIds }, projectId: project._id, ownerId: req.userId, workspaceId: req.workspaceId }).select('question researchObjective relatedGapId supportingPaperIds status').lean();
+    if (comparedQuestions.length !== new Set(body.questionIds).size) return res.status(404).json({ error: 'One or more selected questions are unavailable in this project.' });
+  }
+  const context = JSON.stringify({
+    project: { title: project.title, topic: project.topic, problem: project.description, objectives: project.objectives, keywords: project.keywords },
+    gaps, publications: papers.map((paper: any) => ({ id: String(paper._id), title: paper.title, authors: paper.authors, year: paper.publicationYear, venue: paper.venue, doi: paper.doi, abstract: paper.abstract })),
+    literatureFindingsAndLimitations: findings, researcherQuestion: body.question, questionsToCompare: comparedQuestions,
+  });
+  const instructions: Record<typeof body.action, string> = {
+    generate: 'Generate 3 to 5 alternative candidate research questions from the supplied project objectives, documented gaps, and publication evidence. Put each complete candidate question as its own recommendation. In sections, explain evidence alignment, likely scope, and feasibility. Do not claim novelty unless the supplied evidence supports it. Label all suggestions as Gemini-generated proposals requiring researcher approval.',
+    evaluate: 'Evaluate the supplied researcher question qualitatively across clarity, specificity, researchability, feasibility, and alignment with the supplied project evidence. For each dimension, state what works, what is uncertain, and a practical improvement. Do not provide numerical scores. Clearly separate source-supported observations from your interpretation.',
+    refine: 'Refine the supplied research question for clarity, precision, focused scope, and academic wording while preserving its original research intent. Include the proposed revised question as the first recommendation, then explain the edits and any assumptions. Do not add unsupported constructs or claims.',
+    compare: 'Compare only the supplied candidate questions on relevance to the project, originality relative to the supplied evidence (state when it cannot be established), feasibility, scope, and evidence availability. Explain tradeoffs and identify the most researchable option with caveats. Do not invent scores or evidence.',
+  };
+  const evidenceIntegrity = 'Check that each supplied publication is actually relevant to the project topic before using it as support. Project assignment alone does not prove topical relevance. If sources conflict with the project topic, flag the mismatch, keep those sources separate, and do not claim they support the project question. Distinguish source-reported findings from your interpretation.';
+  const generated = await generateFeatureResult('research-questions', context, `${instructions[body.action]} ${evidenceIntegrity}`);
+  return res.json({ action: body.action, result: generated.result, aiProvider: 'Google Gemini', aiModel: generated.model, requiresResearcherReview: true });
 }));
 router.get('/reports', requireDatabase, authenticate, wrap(async (req, res) => {
   const querySchema = z.object({

@@ -15,6 +15,9 @@ The API is mounted at `/api`. JSON requests should use `Content-Type: applicatio
 | POST | `/api/auth/register` | `{ "name", "email", "password" }` | Create an account |
 | POST | `/api/auth/login` | `{ "email", "password" }` | Sign in |
 | GET | `/api/auth/me` | — | Read the signed-in account |
+| GET | `/api/auth/profile` | — | Read the selected workspace's researcher profile |
+| PUT | `/api/auth/profile` | `{ "name", "institution", "bio" }` | Update profile details for the selected workspace; account preferences may also be updated here |
+| GET, POST | `/api/auth/avatar` | multipart field `avatar` for POST | Read or update the selected workspace's profile picture |
 
 Registration and login return `{ token, user }`. Passwords must be at least eight characters. Configure `JWT_SECRET` with at least 32 characters.
 
@@ -40,6 +43,17 @@ All endpoints below require a bearer token.
 | GET, POST | `/api/citations` | List saved citations or format a paper citation; body: `{ "paperId", "style" }` |
 | GET, POST | `/api/research-gaps` | List or create account-scoped research opportunities |
 
+## Workspaces
+
+All workspace endpoints require a bearer token. Requests that operate on workspace data should include `X-Workspace-Id` to select the workspace.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/workspaces` | List the signed-in user's workspaces |
+| POST | `/api/workspaces` | Create a workspace; body: `{ "name" }` |
+| PUT | `/api/workspaces/:id` | Rename a workspace; body: `{ "name" }` |
+| DELETE | `/api/workspaces/:id` | Permanently delete the workspace and its saved data. Deleting the Personal Workspace creates an empty replacement. |
+
 Errors use `{ "error": "...", "details": ... }` and an appropriate HTTP status. API-backed routes return `503` when MongoDB is unavailable.
 
 ## Gemini paper analysis
@@ -57,9 +71,12 @@ Configure `GEMINI_API_KEY` in `server/.env`. `GEMINI_MODEL` is optional and defa
 | Method | Path | Parameters | Purpose |
 | --- | --- | --- | --- |
 | GET | `/api/papers/search` | `provider`, `q`, `author`, `keywords`, `venue`, `yearFrom`, `yearTo`, `openAccess`, `page`, `perPage` | Search OpenAlex, Semantic Scholar, Crossref, arXiv, CORE, PubMed or DOAJ |
+| GET | `/api/papers/recent` | `days` (1–7, default 1), `perPage` (1–25 per source, default 20) | Aggregate recent publication records from OpenAlex and Crossref; date windows use UTC |
 | GET | `/api/papers/recommendations` | `paperId` (Semantic Scholar paper ID) | Retrieve related-paper recommendations |
 | POST | `/api/papers/import` | `{ "projectId", "papers": [...] }` | Save provider records with source and citation metadata |
 
 CORE searches require `CORE_API_KEY`. `SEMANTIC_SCHOLAR_API_KEY` enables the authenticated API rate limit. NCBI E-utilities supports optional `NCBI_API_KEY`, `NCBI_EMAIL` and `NCBI_TOOL`; requests are paced to NCBI's published limits. arXiv requests are paced to avoid excess traffic. Google Scholar has no official public search API, so the discovery UI opens Scholar searches in a separate browser tab and does not scrape or import Scholar results. arXiv records are marked as preprints until publication elsewhere is independently verified.
+
+The Recent releases page polls its two scholarly sources every five minutes while the app is open. Optional browser notifications and sound alerts are opt-in and stored in the browser. The first feed load establishes a baseline without alerting on existing records. Indexing delays and provider coverage mean the feed is not a complete or instantaneous census of worldwide publications; use the linked source record to verify publication details.
 
 Automated AI analysis endpoints have been removed. Academic discovery endpoints continue to use their listed scholarly data providers.

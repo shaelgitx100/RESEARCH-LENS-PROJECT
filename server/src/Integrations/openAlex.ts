@@ -1,11 +1,12 @@
 import { getJson } from './http';
 import type { PaperRecord, SearchParams, SearchResult } from './types';
-type Work = { id: string; doi?: string; title?: string; publication_year?: number; authorships?: Array<{ author?: { display_name?: string }; institutions?: Array<{ display_name?: string }> }>; abstract_inverted_index?: Record<string, number[]>; primary_location?: { landing_page_url?: string; source?: { display_name?: string; type?: string } }; open_access?: { is_oa?: boolean; oa_url?: string }; cited_by_count?: number; referenced_works?: string[]; type?: string; keywords?: Array<{ display_name?: string }>; topics?: Array<{ display_name?: string }>; concepts?: Array<{ display_name?: string }> };
+type Work = { id: string; doi?: string; title?: string; publication_year?: number; publication_date?: string; authorships?: Array<{ author?: { display_name?: string }; institutions?: Array<{ display_name?: string }> }>; abstract_inverted_index?: Record<string, number[]>; primary_location?: { landing_page_url?: string; source?: { display_name?: string; type?: string } }; open_access?: { is_oa?: boolean; oa_url?: string }; cited_by_count?: number; referenced_works?: string[]; type?: string; keywords?: Array<{ display_name?: string }>; topics?: Array<{ display_name?: string }>; concepts?: Array<{ display_name?: string }> };
 type OpenAlexResponse = { results?: Work[]; meta?: { count?: number }; group_by?: Array<{ key?: string; count?: number }> };
 function abstract(index?: Record<string, number[]>): string { const words: string[] = []; for (const [word, positions] of Object.entries(index || {})) for (const p of positions) words[p] = word; return words.join(' '); }
 function toPaperRecord(w: Work): PaperRecord {
   return {
     title: w.title || 'Untitled',
+    publicationDate: w.publication_date,
     authors: (w.authorships || []).map((a) => a.author?.display_name || '').filter(Boolean),
     institutions: [...new Set((w.authorships || []).flatMap((a) => (a.institutions || []).map((i) => i.display_name || '').filter(Boolean)))],
     abstract: abstract(w.abstract_inverted_index),
@@ -21,6 +22,19 @@ function toPaperRecord(w: Work): PaperRecord {
     citationCount: w.cited_by_count ?? null,
     referenceCount: w.referenced_works?.length ?? null,
     referencedWorks: (w.referenced_works || []).slice(0, 1500),
+  };
+}
+
+export async function searchRecentOpenAlex(fromDate: string, toDate: string, perPage: number) {
+  const url = new URL('https://api.openalex.org/works');
+  url.searchParams.set('filter', `from_publication_date:${fromDate},to_publication_date:${toDate}`);
+  url.searchParams.set('sort', 'publication_date:desc');
+  url.searchParams.set('per-page', String(perPage));
+  const data = await getJson<OpenAlexResponse>(url.toString());
+  return {
+    results: (data.results || []).map(toPaperRecord),
+    total: data.meta?.count || 0,
+    provider: 'OpenAlex',
   };
 }
 

@@ -1,7 +1,7 @@
 import { Schema, model } from 'mongoose';
 
 const edgeSchema = new Schema({
-  projectId: { type: Schema.Types.ObjectId, ref: 'ResearchProject', required: true, index: true },
+  projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
   ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   sourceNodeId: { type: Schema.Types.ObjectId, ref: 'KnowledgeNode', required: true },
   targetNodeId: { type: Schema.Types.ObjectId, ref: 'KnowledgeNode', required: true },

@@ -427,7 +427,7 @@ export default function CitationNetwork({ token, workspaceId, projects, initialP
     else if (selectedId && selectedIncoming.includes(paper.id)) color = 'var(--citation-node-citing)';
     else if (selectedId && selectedOutgoing.includes(paper.id)) color = 'var(--citation-node-cited)';
     const radius = paper.citationCount === null ? 11 : 11 + Math.min(8, Math.log10(paper.citationCount + 1) * 2);
-    return { id: paper.id, label: paper.title, color, radius, status: `Metadata: ${paperMetadataStatus(paper)}` };
+    return { id: paper.id, label: paper.title, color, radius, status: `Metadata: ${paperMetadataStatus(paper)}`, author: paper.authors.slice(0, 3).join(', '), year: paper.year, citationCount: paper.citationCount };
   });
   const graphEdges = visibleEdges.map((edge, index) => ({
     id: `${edge.source}>${edge.target}:${index}`, source: edge.source, target: edge.target, directed: true,

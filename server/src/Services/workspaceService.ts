@@ -1,6 +1,12 @@
-import { AiFeatureResult, Analysis, Paper, Project, Question, Report, Workspace } from '../model/index.js';
+import {
+  AiFeatureResult, Analysis, LiteratureReviewDocument, Paper, Project, Question, Report, ResearchNotebook, Workspace,
+} from '../model/index.js';
 import ResearchGap from '../Models/ResearchGap.js';
 import Citation from '../Models/Citation.js';
+import Annotation from '../Models/Annotation.js';
+import { KnowledgeEdge } from '../Models/KnowledgeEdge.js';
+import { KnowledgeNode } from '../Models/KnowledgeNode.js';
+import { LiteratureReview } from '../Models/LiteratureReview.js';
 import { isValidObjectId } from 'mongoose';
 import { AppError } from '../Utils/AppError.js';
 import type { NextFunction, Request, Response } from 'express';
@@ -11,7 +17,16 @@ const initializedOwners = new Set<string>();
 export async function ensurePersonalWorkspace(ownerId: string) {
   const workspace = await Workspace.findOneAndUpdate(
     { ownerId, isDefault: true },
-    { $setOnInsert: { name: 'Personal Workspace', nameKey: 'personal workspace', ownerId, isDefault: true } },
+    {
+      $setOnInsert: {
+        name: 'Personal Workspace',
+        nameKey: 'personal workspace',
+        ownerId,
+        isDefault: true,
+        profile: {},
+        profileInitialized: true,
+      },
+    },
     { upsert: true, new: true, setDefaultsOnInsert: true },
   ).exec();
 
@@ -57,7 +72,14 @@ export async function createWorkspace(ownerId: string, name: string) {
   const nameKey = normalizedName.toLocaleLowerCase();
   const existing = await Workspace.exists({ ownerId, nameKey });
   if (existing) throw new AppError(409, 'A workspace with this name already exists.');
-  return Workspace.create({ name: normalizedName, nameKey, ownerId, isDefault: false });
+  return Workspace.create({
+    name: normalizedName,
+    nameKey,
+    ownerId,
+    isDefault: false,
+    profile: {},
+    profileInitialized: true,
+  });
 }
 
 export async function renameWorkspace(ownerId: string, workspaceId: string, name: string) {
@@ -72,4 +94,42 @@ export async function renameWorkspace(ownerId: string, workspaceId: string, name
   ).exec();
   if (!workspace) throw new AppError(404, 'Workspace not found.');
   return workspace;
+}
+
+export async function deleteWorkspace(ownerId: string, workspaceId: string) {
+  if (!isValidObjectId(workspaceId)) throw new AppError(404, 'Workspace not found.');
+  const workspace = await Workspace.findOne({ _id: workspaceId, ownerId }).exec();
+  if (!workspace) throw new AppError(404, 'Workspace not found.');
+
+  const filter = { ownerId, workspaceId: workspace._id };
+  const [paperIds, projectIds] = await Promise.all([
+    Paper.distinct('_id', filter),
+    Project.distinct('_id', filter),
+  ]);
+
+  await Promise.all([
+    Project.deleteMany(filter),
+    Paper.deleteMany(filter),
+    Analysis.deleteMany(filter),
+    AiFeatureResult.deleteMany(filter),
+    Question.deleteMany(filter),
+    Report.deleteMany(filter),
+    ResearchGap.deleteMany(filter),
+    Citation.deleteMany(filter),
+    ResearchNotebook.deleteMany(filter),
+    LiteratureReviewDocument.deleteMany(filter),
+    Annotation.deleteMany({ ownerId, paperId: { $in: paperIds } }),
+    KnowledgeNode.deleteMany({ ownerId, projectId: { $in: projectIds } }),
+    KnowledgeEdge.deleteMany({ ownerId, projectId: { $in: projectIds } }),
+    LiteratureReview.deleteMany({ ownerId, projectId: { $in: projectIds } }),
+  ]);
+
+  const deleted = await Workspace.deleteOne({ _id: workspace._id, ownerId }).exec();
+  if (deleted.deletedCount !== 1) throw new AppError(404, 'Workspace not found.');
+
+  const replacementWorkspace = workspace.isDefault ? await ensurePersonalWorkspace(ownerId) : null;
+  return {
+    deleted: true,
+    replacementWorkspaceId: replacementWorkspace ? String(replacementWorkspace._id) : undefined,
+  };
 }

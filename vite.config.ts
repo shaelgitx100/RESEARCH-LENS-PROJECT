@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => {
   const apiTarget = serverEnv.API_URL || `http://127.0.0.1:${serverEnv.PORT || '3001'}`;
 
   return {
-    base: '/Research-Lens-Project/',
+    base: process.env.VERCEL ? '/' : '/Research-Lens-Project/',
 
     plugins: [react()],
 

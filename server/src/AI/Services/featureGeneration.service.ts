@@ -27,10 +27,10 @@ const instructions: Record<AiFeatureName, string> = {
   'literature-comparison': 'Compare only the supplied publications. Identify documented similarities, differences, conflicting findings, methods, data, limitations, and potential research gaps. For every comparison, name the paper(s) using the supplied Paper A/B labels. Distinguish source-reported facts from interpretation. Do not infer fields from publication titles, invent facts, or claim novelty. Missing information must be stated as not reported. Include concise exact quotes in evidence and say which paper each quote comes from. Use the requested section headings when present.',
 };
 
-export async function generateFeatureResult(feature: AiFeatureName, context: string): Promise<AiFeatureGeneratedContent> {
+export async function generateFeatureResult(feature: AiFeatureName, context: string, instructionOverride?: string): Promise<AiFeatureGeneratedContent> {
   try {
     const boundedContext = truncateToTokenBudget(context, 20_000);
-    const prompt = `Feature: ${feature}\nInstructions: ${instructions[feature]}\n\nUse only the supplied context. For missing information say "Not reported in the supplied context." Evidence quotes must be exact substrings of that context. Return concise, structured academic output.\n\n<context>\n${boundedContext}\n</context>`;
+    const prompt = `Feature: ${feature}\nInstructions: ${instructionOverride || instructions[feature]}\n\nUse only the supplied context. For missing information say "Not reported in the supplied context." Evidence quotes must be exact substrings of that context. Return concise, structured academic output.\n\n<context>\n${boundedContext}\n</context>`;
     const { result: response, model } = await generateWithGeminiFallback((model) => getGeminiClient().models.generateContent({
       model,
       contents: prompt,

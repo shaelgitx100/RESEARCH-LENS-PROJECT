@@ -1,5 +1,6 @@
 export interface PaperRecord {
   title: string; authors: string[]; abstract: string; publicationYear?: number; venue: string;
+  publicationDate?: string;
   paperType: 'journal' | 'conference' | 'preprint' | 'book' | 'other';
   DOI?: string; source: 'openalex' | 'crossref' | 'semanticscholar' | 'arxiv' | 'core' | 'pubmed' | 'doaj'; externalId: string;
   keywords: string[]; publicationUrl: string; openAccess: boolean; citationCount: number | null;

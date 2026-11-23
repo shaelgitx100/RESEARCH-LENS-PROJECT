@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { ChevronDown, Library, Search, Sparkles, X } from 'lucide-react';
 
 type Feature = 'paper-summary' | 'methodology' | 'literature-review' | 'research-gap' | 'research-questions' | 'hypothesis' | 'research-proposal' | 'citation-analysis' | 'pdf-analysis' | 'research-assistant';
 type Result = { title: string; summary: string; sections: { heading: string; content: string }[]; recommendations: string[]; evidence: { claim: string; quote: string; sourceLocation: string }[]; confidence: string; limitations: string[] };
+type LibraryPaper = { _id?: string; title: string; authors?: string[]; publicationYear?: number; venue?: string; abstract?: string; source?: string };
 const features: { id: Feature; label: string }[] = [
   { id: 'paper-summary', label: 'Paper summary' }, { id: 'methodology', label: 'Methodology analysis' },
   { id: 'literature-review', label: 'Literature review' }, { id: 'research-gap', label: 'Research gaps' },
@@ -11,16 +12,28 @@ const features: { id: Feature; label: string }[] = [
   { id: 'pdf-analysis', label: 'PDF analysis' }, { id: 'research-assistant', label: 'Research assistant' },
 ];
 
-export default function AiResearchWorkbench({ paperId, projectId, initialFeature = 'paper-summary', headers }: { paperId?: string; projectId?: string; initialFeature?: Feature; headers: Record<string, string> }) {
+export default function AiResearchWorkbench({ paperId, projectId, initialFeature = 'paper-summary', headers, libraryPapers = [] }: { paperId?: string; projectId?: string; initialFeature?: Feature; headers: Record<string, string>; libraryPapers?: LibraryPaper[] }) {
   const [feature, setFeature] = useState<Feature>(initialFeature);
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<Result | null>(null);
+  const [selectedPaperIds, setSelectedPaperIds] = useState<string[]>([]);
+  const [paperSearch, setPaperSearch] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const matchingPapers = libraryPapers.filter((paper) => {
+    const query = paperSearch.trim().toLowerCase();
+    return paper._id && (!query || `${paper.title} ${paper.authors?.join(' ') || ''} ${paper.venue || ''}`.toLowerCase().includes(query));
+  }).slice(0, 100);
+  const selectedPapers = libraryPapers.filter((paper) => paper._id && selectedPaperIds.includes(paper._id));
+  const togglePaper = (paperId: string) => setSelectedPaperIds((current) => current.includes(paperId)
+    ? current.filter((id) => id !== paperId)
+    : current.length < 20 ? [...current, paperId] : current);
   const run = async () => {
     setBusy(true); setError(''); setResult(null);
     try {
-      const response = await fetch(`/api/ai/features/${feature}`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...(paperId ? { paperId } : {}), ...(projectId ? { projectId } : {}), ...(prompt.trim() ? { topic: prompt.trim(), question: prompt.trim() } : {}) }) });
+      const selectedSources = feature === 'research-gap' ? selectedPaperIds : [];
+      const response = await fetch(`/api/ai/features/${feature}`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...(paperId ? { paperId } : {}), ...(projectId ? { projectId } : {}), ...(selectedSources.length ? { paperIds: selectedSources } : {}), ...(prompt.trim() ? { topic: prompt.trim(), question: prompt.trim() } : {}) }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data?.error || data?.message || `Request failed (${response.status}).`);
       setResult(data.result.result as Result);
@@ -29,11 +42,28 @@ export default function AiResearchWorkbench({ paperId, projectId, initialFeature
   };
   return <section className="panel ai-workbench">
     <div className="section-kicker">GEMINI RESEARCH TOOLS</div><h2>Research workbench</h2>
-    <p>Run focused research tasks on this saved paper or provide a topic. Outputs are saved to your account and require researcher review.</p>
-    <div className="workbench-controls"><label>Research feature<select value={feature} onChange={(event) => setFeature(event.target.value as Feature)}>{features.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+    <p>{feature === 'research-gap' ? 'Choose papers from your literature library to identify candidate gaps across the selected evidence. Outputs are saved to your account and require researcher review.' : 'Run focused research tasks on this saved paper or provide a topic. Outputs are saved to your account and require researcher review.'}</p>
+    <div className="workbench-controls"><label>Research feature<select value={feature} onChange={(event) => { const next = event.target.value as Feature; setFeature(next); if (next !== 'research-gap') setSelectedPaperIds([]); }}>{features.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+      {feature === 'research-gap' && <div className="gap-library-picker">
+        <div className="gap-library-picker-heading"><div><strong>Literature library sources</strong><small>Select up to 20 papers to ground this gap analysis.</small></div>
+          <button type="button" className="button secondary" aria-expanded={pickerOpen} aria-controls="gap-library-menu" onClick={() => setPickerOpen((open) => !open)}><Library size={15}/>{pickerOpen ? 'Close library' : `Choose papers${selectedPaperIds.length ? ` · ${selectedPaperIds.length}` : ''}`}<ChevronDown size={14}/></button>
+        </div>
+        {selectedPapers.length > 0 && <div className="gap-selected-papers" aria-label="Selected source papers">{selectedPapers.map((paper) => <span className="gap-selected-paper" key={paper._id}>{paper.title}<button type="button" aria-label={`Remove ${paper.title} from gap analysis`} onClick={() => togglePaper(String(paper._id))}><X size={12}/></button></span>)}</div>}
+        {pickerOpen && <div className="gap-library-menu" id="gap-library-menu">
+          <label className="gap-library-search"><Search size={15}/><input aria-label="Search literature library papers" value={paperSearch} onChange={(event) => setPaperSearch(event.target.value)} placeholder="Search title, author, or venue"/></label>
+          {libraryPapers.length === 0 ? <p className="gap-library-empty">Your literature library is empty. Save papers from Paper discovery or Recent releases first.</p>
+            : matchingPapers.length === 0 ? <p className="gap-library-empty">No saved papers match that search.</p>
+              : <div className="gap-library-options">{matchingPapers.map((paper) => {
+                const id = String(paper._id);
+                const checked = selectedPaperIds.includes(id);
+                return <label className="gap-library-option" key={id}><input type="checkbox" checked={checked} disabled={!checked && selectedPaperIds.length >= 20} onChange={() => togglePaper(id)}/><span><strong>{paper.title}</strong><small>{paper.authors?.join(', ') || 'Authors unavailable'} · {paper.publicationYear || 'Year unavailable'} · {paper.venue || paper.source || 'Saved paper'}</small></span></label>;
+              })}</div>}
+        </div>}
+        <small className="gap-library-scope">{selectedPaperIds.length ? 'Analysis will use only the selected library papers, plus the active project details.' : 'With no papers selected, analysis uses the active project’s available literature.'} Abstracts and extracted text are included when available.</small>
+      </div>}
       <label>Topic, question, or extra context<textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={4000} rows={3} placeholder="Add a research topic or a specific question. For a saved paper, this is optional." /></label>
-      <button className="button primary" onClick={() => void run()} disabled={busy || (!paperId && !projectId && !prompt.trim())}>{busy ? 'Working with Gemini…' : 'Run live analysis'} <Sparkles size={15}/></button></div>
-    <div className="notice">Submitting sends the selected paper text and your prompt to Google Gemini. Exact source quotes are checked before display.</div>
+      <button className="button primary" onClick={() => void run()} disabled={busy || (!paperId && !projectId && !selectedPaperIds.length && !prompt.trim())}>{busy ? 'Working with Gemini…' : 'Run live analysis'} <Sparkles size={15}/></button></div>
+    <div className="notice">Submitting sends the selected paper and project context, plus your prompt, to Google Gemini. Exact source quotes are checked before display.</div>
     {error && <div className="alert" role="alert">{error}</div>}
     {result && <div className="ai-feature-result" aria-live="polite"><div className="ai-feature-title"><h3>{result.title}</h3><span>{result.confidence} confidence</span></div><p>{result.summary}</p>
       {result.sections.map((section, index) => <section key={`${section.heading}-${index}`}><h4>{section.heading}</h4><p>{section.content}</p></section>)}

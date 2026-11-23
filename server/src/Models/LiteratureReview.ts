@@ -15,7 +15,7 @@ const themeSchema = new Schema(
 const reviewSchema = new Schema(
   {
     ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    projectId: { type: Schema.Types.ObjectId, ref: 'ResearchProject', required: true },
+    projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true },
     themes: { type: [themeSchema], default: [] },
     isDemo: { type: Boolean, default: false },
   },
