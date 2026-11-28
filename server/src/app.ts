@@ -10,6 +10,9 @@ import { errorMiddleware } from './Middleware/errorMiddleware.js';
 
 const app = express();
 
+// Trust Vercel / reverse-proxy X-Forwarded-For headers for express-rate-limit.
+app.set('trust proxy', 1);
+
 app.use(helmet());
 app.use(corsMiddleware);
 app.use(express.json({ limit: '1mb' }));
