@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown, Library, Search, Sparkles, X } from 'lucide-react';
 
 type Feature = 'paper-summary' | 'methodology' | 'literature-review' | 'research-gap' | 'research-questions' | 'hypothesis' | 'research-proposal' | 'citation-analysis' | 'pdf-analysis' | 'research-assistant';
@@ -12,7 +12,7 @@ const features: { id: Feature; label: string }[] = [
   { id: 'pdf-analysis', label: 'PDF analysis' }, { id: 'research-assistant', label: 'Research assistant' },
 ];
 
-export default function AiResearchWorkbench({ paperId, projectId, initialFeature = 'paper-summary', headers, libraryPapers = [] }: { paperId?: string; projectId?: string; initialFeature?: Feature; headers: Record<string, string>; libraryPapers?: LibraryPaper[] }) {
+export default function AiResearchWorkbench({ paperId, projectId, initialFeature = 'paper-summary', headers, libraryPapers = [], onGapSaved }: { paperId?: string; projectId?: string; initialFeature?: Feature; headers: Record<string, string>; libraryPapers?: LibraryPaper[]; onGapSaved?: (gap: any) => void }) {
   const [feature, setFeature] = useState<Feature>(initialFeature);
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
@@ -21,16 +21,22 @@ export default function AiResearchWorkbench({ paperId, projectId, initialFeature
   const [selectedPaperIds, setSelectedPaperIds] = useState<string[]>([]);
   const [paperSearch, setPaperSearch] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [savingGap, setSavingGap] = useState(false);
+  const [savedGap, setSavedGap] = useState(false);
+  useEffect(() => { setResult(null); setSavedGap(false); }, [projectId]);
   const matchingPapers = libraryPapers.filter((paper) => {
     const query = paperSearch.trim().toLowerCase();
     return paper._id && (!query || `${paper.title} ${paper.authors?.join(' ') || ''} ${paper.venue || ''}`.toLowerCase().includes(query));
   }).slice(0, 100);
   const selectedPapers = libraryPapers.filter((paper) => paper._id && selectedPaperIds.includes(paper._id));
-  const togglePaper = (paperId: string) => setSelectedPaperIds((current) => current.includes(paperId)
-    ? current.filter((id) => id !== paperId)
-    : current.length < 20 ? [...current, paperId] : current);
+  const togglePaper = (paperId: string) => {
+    setResult(null); setSavedGap(false);
+    setSelectedPaperIds((current) => current.includes(paperId)
+      ? current.filter((id) => id !== paperId)
+      : current.length < 20 ? [...current, paperId] : current);
+  };
   const run = async () => {
-    setBusy(true); setError(''); setResult(null);
+    setBusy(true); setError(''); setResult(null); setSavedGap(false);
     try {
       const selectedSources = feature === 'research-gap' ? selectedPaperIds : [];
       const response = await fetch(`/api/ai/features/${feature}`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...(paperId ? { paperId } : {}), ...(projectId ? { projectId } : {}), ...(selectedSources.length ? { paperIds: selectedSources } : {}), ...(prompt.trim() ? { topic: prompt.trim(), question: prompt.trim() } : {}) }) });
@@ -40,10 +46,21 @@ export default function AiResearchWorkbench({ paperId, projectId, initialFeature
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'AI request failed.'); }
     finally { setBusy(false); }
   };
+  const saveGapResult = async () => {
+    if (!result || feature !== 'research-gap') return;
+    setSavingGap(true); setError('');
+    try {
+      const response = await fetch('/api/research-gaps', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: result.title, description: result.summary, category: 'AI gap analysis', strength: result.confidence, ...(projectId ? { projectId } : {}), ...(selectedPaperIds.length ? { supportingPaperIds: selectedPaperIds } : {}), analysisResult: result }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || `Request failed (${response.status}).`);
+      setSavedGap(true); onGapSaved?.(data);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save this gap analysis.'); }
+    finally { setSavingGap(false); }
+  };
   return <section className="panel ai-workbench">
-    <div className="section-kicker">GEMINI RESEARCH TOOLS</div><h2>Research workbench</h2>
+    <h2>Research workbench</h2>
     <p>{feature === 'research-gap' ? 'Choose papers from your literature library to identify candidate gaps across the selected evidence. Outputs are saved to your account and require researcher review.' : 'Run focused research tasks on this saved paper or provide a topic. Outputs are saved to your account and require researcher review.'}</p>
-    <div className="workbench-controls"><label>Research feature<select value={feature} onChange={(event) => { const next = event.target.value as Feature; setFeature(next); if (next !== 'research-gap') setSelectedPaperIds([]); }}>{features.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+    <div className="workbench-controls"><label>Research feature<select value={feature} onChange={(event) => { const next = event.target.value as Feature; setFeature(next); setResult(null); setSavedGap(false); if (next !== 'research-gap') setSelectedPaperIds([]); }}>{features.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
       {feature === 'research-gap' && <div className="gap-library-picker">
         <div className="gap-library-picker-heading"><div><strong>Literature library sources</strong><small>Select up to 20 papers to ground this gap analysis.</small></div>
           <button type="button" className="button secondary" aria-expanded={pickerOpen} aria-controls="gap-library-menu" onClick={() => setPickerOpen((open) => !open)}><Library size={15}/>{pickerOpen ? 'Close library' : `Choose papers${selectedPaperIds.length ? ` · ${selectedPaperIds.length}` : ''}`}<ChevronDown size={14}/></button>
@@ -61,7 +78,7 @@ export default function AiResearchWorkbench({ paperId, projectId, initialFeature
         </div>}
         <small className="gap-library-scope">{selectedPaperIds.length ? 'Analysis will use only the selected library papers, plus the active project details.' : 'With no papers selected, analysis uses the active project’s available literature.'} Abstracts and extracted text are included when available.</small>
       </div>}
-      <label>Topic, question, or extra context<textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={4000} rows={3} placeholder="Add a research topic or a specific question. For a saved paper, this is optional." /></label>
+      <label>Topic, question, or extra context<textarea value={prompt} onChange={(event) => { setPrompt(event.target.value); setResult(null); setSavedGap(false); }} maxLength={4000} rows={3} placeholder="Add a research topic or a specific question. For a saved paper, this is optional." /></label>
       <button className="button primary" onClick={() => void run()} disabled={busy || (!paperId && !projectId && !selectedPaperIds.length && !prompt.trim())}>{busy ? 'Working with Gemini…' : 'Run live analysis'} <Sparkles size={15}/></button></div>
     <div className="notice">Submitting sends the selected paper and project context, plus your prompt, to Google Gemini. Exact source quotes are checked before display.</div>
     {error && <div className="alert" role="alert">{error}</div>}
@@ -70,6 +87,7 @@ export default function AiResearchWorkbench({ paperId, projectId, initialFeature
       {result.recommendations.length > 0 && <section><h4>Recommendations</h4><ul>{result.recommendations.map((item, index) => <li key={index}>{item}</li>)}</ul></section>}
       {result.evidence.length > 0 && <section><h4>Verified source evidence</h4>{result.evidence.map((item, index) => <blockquote key={index}><strong>{item.claim}</strong><br/>“{item.quote}”<small>{item.sourceLocation}</small></blockquote>)}</section>}
       {result.limitations.length > 0 && <section><h4>Limitations</h4><ul>{result.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul></section>}
+      {feature === 'research-gap' && <div className="gap-save-action">{savedGap ? <span role="status">Saved to your research gaps</span> : <button type="button" className="button primary" onClick={() => void saveGapResult()} disabled={savingGap}>{savingGap ? 'Saving result…' : 'Save gap results'}</button>}</div>}
     </div>}
   </section>;
 }

@@ -19,11 +19,12 @@ import { projectSchema } from '../Validators/projectValidator.js';
 import { recommendSemanticScholar } from '../Integrations/semanticScholar.js';
 import { extractPublicationIdentifiers, identifiersFromSource, normalizeDoi } from '../Integrations/publicationIdentifiers.js';
 import { enqueuePaperEnrichment } from '../Services/paperEnrichmentService.js';
+import { heavyLimiter } from '../Middleware/security.js';
 import { sendPasswordResetEmail } from '../Services/email.service.js';
 import aiRoutes, { userAiLimit } from '../AI/Routes/ai.routes.js';
 import { compareSavedPapers } from '../AI/Services/comparisonAnalysis.service.js';
 import { generateFeatureResult } from '../AI/Services/featureGeneration.service.js';
-import { createWorkspace, deleteWorkspace, renameWorkspace, resolveWorkspace } from '../Services/workspaceService.js';
+import { createWorkspace, deleteResearchProject, deleteWorkspace, renameWorkspace, resolveWorkspace } from '../Services/workspaceService.js';
 import { initialLiteratureReviewSections, isValidEditorDocument, sourceContainsEvidenceQuote } from '../Services/literatureReviewWorkspaceService.js';
 import {
   formatReportReferences, generateStructuredReport, renderReportMarkdown, reportModules,
@@ -74,7 +75,7 @@ const pdfUpload = multer({
 });
 const avatarUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 2 * 1024 * 1024 },
+  limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (_req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)),
 });
 
@@ -82,10 +83,47 @@ const credentials = z.object({
   email: z.string().email().max(254).transform((value) => value.toLowerCase()),
   password: z.string().min(8).max(100),
 });
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: z.string().min(10).max(100).regex(/[A-Za-z]/, 'New password must include a letter.').regex(/\d/, 'New password must include a number.'),
+});
+const profileUrl = z.string().trim().max(500).refine((value) => {
+  if (!value) return true;
+  try { return new URL(value).protocol === 'https:'; } catch { return false; }
+}, 'Enter a valid HTTPS profile URL.');
+const profileList = z.array(z.string().trim().min(1).max(100)).max(40);
 const profileSchema = z.object({
   name: z.string().trim().max(100).optional(),
+  headline: z.string().trim().max(180).optional(),
   institution: z.string().trim().max(160).optional(),
   bio: z.string().trim().max(1000).optional(),
+  country: z.string().trim().max(100).optional(),
+  city: z.string().trim().max(100).optional(),
+  personalWebsite: profileUrl.optional(),
+  faculty: z.string().trim().max(160).optional(),
+  department: z.string().trim().max(160).optional(),
+  degreeProgram: z.string().trim().max(160).optional(),
+  specialization: z.string().trim().max(160).optional(),
+  academicLevel: z.string().trim().max(100).optional(),
+  enrollmentYear: z.number().int().min(1900).max(2200).nullable().optional(),
+  expectedGraduationYear: z.number().int().min(1900).max(2200).nullable().optional(),
+  researchDomain: z.string().trim().max(160).optional(),
+  currentResearchFocus: z.string().trim().max(2000).optional(),
+  personalInterests: profileList.optional(),
+  researchInterests: profileList.optional(),
+  researchKeywords: profileList.optional(),
+  researchMethodologies: profileList.optional(),
+  researchObjectives: profileList.optional(),
+  academicLinks: z.object({
+    googleScholar: profileUrl.optional(), orcid: profileUrl.optional(), researchGate: profileUrl.optional(),
+    institutionalProfile: profileUrl.optional(), github: profileUrl.optional(), personalWebsite: profileUrl.optional(),
+  }).optional(),
+  profilePreferences: z.object({
+    citationStyle: z.enum(['APA', 'IEEE', 'MLA', 'Chicago']).optional(),
+    readingLayout: z.enum(['comfortable', 'compact']).optional(),
+    aiResponseStyle: z.enum(['balanced', 'concise', 'detailed']).optional(),
+    researchNotifications: z.boolean().optional(),
+  }).optional(),
   preferences: z.object({
     theme: z.enum(['dark', 'light', 'forest', 'ocean']).optional(),
     notifications: z.record(z.string(), z.boolean()).optional(),
@@ -100,8 +138,28 @@ const publicUser = (user: any) => ({
 });
 const publicWorkspaceProfile = (workspace: any) => ({
   name: workspace.profile?.name || '',
+  headline: workspace.profile?.headline || '',
   institution: workspace.profile?.institution || '',
   bio: workspace.profile?.bio || '',
+  country: workspace.profile?.country || '',
+  city: workspace.profile?.city || '',
+  personalWebsite: workspace.profile?.personalWebsite || '',
+  faculty: workspace.profile?.faculty || '',
+  department: workspace.profile?.department || '',
+  degreeProgram: workspace.profile?.degreeProgram || '',
+  specialization: workspace.profile?.specialization || '',
+  academicLevel: workspace.profile?.academicLevel || '',
+  enrollmentYear: workspace.profile?.enrollmentYear || null,
+  expectedGraduationYear: workspace.profile?.expectedGraduationYear || null,
+  researchDomain: workspace.profile?.researchDomain || '',
+  currentResearchFocus: workspace.profile?.currentResearchFocus || '',
+  personalInterests: workspace.profile?.personalInterests || [],
+  researchInterests: workspace.profile?.researchInterests || [],
+  researchKeywords: workspace.profile?.researchKeywords || [],
+  researchMethodologies: workspace.profile?.researchMethodologies || [],
+  researchObjectives: workspace.profile?.researchObjectives || [],
+  academicLinks: workspace.profile?.academicLinks || {},
+  profilePreferences: workspace.profile?.profilePreferences || {},
   hasAvatar: Boolean(workspace.profile?.avatar?.data),
 });
 async function loadWorkspaceProfile(ownerId: string, workspaceId: string) {
@@ -335,6 +393,7 @@ const paperSchema = z.object({
   venue: z.string().max(500).optional(), doi: z.string().max(500).optional(),
   source: z.string().max(100).optional(), externalId: z.string().max(500).optional(),
   keywords: z.array(z.string()).max(100).default([]), publicationUrl: z.string().max(1000).optional(),
+  submittedSourceUrl: z.string().url().max(1000).refine((value) => value.startsWith('https://'), 'Source reference must use HTTPS.').optional(),
   paperType: z.string().max(100).optional(), citationCount: z.number().int().min(0).nullable().optional(),
   referenceCount: z.number().int().min(0).nullable().optional(), referencedWorks: z.array(z.string().max(500)).max(1500).optional(),
   projectId: z.string().optional(),
@@ -404,11 +463,33 @@ router.get('/auth/me', requireDatabase, authenticate, wrap(async (req, res) => {
   return user ? res.json({ user: publicUser(user) }) : res.status(404).json({ error: 'Account not found.' });
 }));
 
+router.put('/auth/password', requireDatabase, authenticate, wrap(async (req, res) => {
+  const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
+  const user = await User.findById(req.userId).select('+passwordHash');
+  if (!user) return res.status(404).json({ error: 'Account not found.' });
+  if (!await bcrypt.compare(currentPassword, user.passwordHash)) return res.status(400).json({ error: 'Current password is incorrect.' });
+  if (await bcrypt.compare(newPassword, user.passwordHash)) return res.status(400).json({ error: 'Choose a new password that is different from your current password.' });
+  user.passwordHash = await bcrypt.hash(newPassword, 12);
+  await user.save();
+  return res.json({ message: 'Password updated successfully.' });
+}));
+
 router.get('/auth/profile', requireDatabase, authenticate, wrap(async (req, res) => {
   const workspace = await loadWorkspaceProfile(req.userId!, req.workspaceId!);
-  return workspace
-    ? res.json({ profile: publicWorkspaceProfile(workspace) })
-    : res.status(404).json({ error: 'Workspace not found.' });
+  if (!workspace) return res.status(404).json({ error: 'Workspace not found.' });
+  const scope = { ownerId: req.userId, workspaceId: req.workspaceId };
+  const [papers, projects, analyses, paperNotes, notebookNotes, comparisons] = await Promise.all([
+    Paper.countDocuments(scope),
+    Project.countDocuments(scope),
+    Analysis.countDocuments(scope),
+    Paper.countDocuments({ ...scope, notes: { $exists: true, $nin: ['', null] } }),
+    ResearchNotebook.countDocuments({ ...scope, sections: { $elemMatch: { content: { $exists: true, $nin: ['', null] } } } }),
+    AiFeatureResult.countDocuments({ ...scope, feature: 'literature-comparison' }),
+  ]);
+  return res.json({
+    profile: publicWorkspaceProfile(workspace),
+    activity: { papers, projects, analyses, notes: paperNotes + notebookNotes, comparisons },
+  });
 }));
 
 router.put('/auth/profile', requireDatabase, authenticate, wrap(async (req, res) => {
@@ -418,8 +499,25 @@ router.put('/auth/profile', requireDatabase, authenticate, wrap(async (req, res)
 
   const profileUpdates: Record<string, unknown> = { profileInitialized: true };
   if (parsed.name !== undefined) profileUpdates['profile.name'] = parsed.name;
-  if (parsed.institution !== undefined) profileUpdates['profile.institution'] = parsed.institution;
-  if (parsed.bio !== undefined) profileUpdates['profile.bio'] = parsed.bio;
+  const profileFields = [
+    'headline', 'institution', 'bio', 'country', 'city', 'personalWebsite', 'faculty', 'department',
+    'degreeProgram', 'specialization', 'academicLevel', 'enrollmentYear', 'expectedGraduationYear',
+    'researchDomain', 'currentResearchFocus', 'personalInterests', 'researchInterests', 'researchKeywords',
+    'researchMethodologies', 'researchObjectives',
+  ] as const;
+  for (const field of profileFields) {
+    if (parsed[field] !== undefined) profileUpdates[`profile.${field}`] = parsed[field];
+  }
+  if (parsed.academicLinks) {
+    for (const [key, value] of Object.entries(parsed.academicLinks)) {
+      if (value !== undefined) profileUpdates[`profile.academicLinks.${key}`] = value;
+    }
+  }
+  if (parsed.profilePreferences) {
+    for (const [key, value] of Object.entries(parsed.profilePreferences)) {
+      if (value !== undefined) profileUpdates[`profile.profilePreferences.${key}`] = value;
+    }
+  }
   const updatedWorkspace = await Workspace.findOneAndUpdate(
     { _id: workspace._id, ownerId: req.userId },
     { $set: profileUpdates },
@@ -435,7 +533,7 @@ router.put('/auth/profile', requireDatabase, authenticate, wrap(async (req, res)
 }));
 
 router.post('/auth/avatar', requireDatabase, authenticate, avatarUpload.single('avatar'), wrap(async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Upload a JPG, PNG, or WebP image up to 2 MB.' });
+  if (!req.file) return res.status(400).json({ error: 'Upload a JPG, PNG, or WebP image up to 10 MB.' });
   const workspace = await loadWorkspaceProfile(req.userId!, req.workspaceId!);
   if (!workspace) return res.status(404).json({ error: 'Workspace not found.' });
   const updatedWorkspace = await Workspace.findOneAndUpdate(
@@ -715,13 +813,7 @@ router.put('/projects/:id', requireDatabase, authenticate, wrap(async (req, res)
   return item ? res.json(item) : res.status(404).json({ error: 'Project not found.' });
 }));
 router.delete('/projects/:id', requireDatabase, authenticate, wrap(async (req, res) => {
-  const item = await Project.findOneAndDelete({ _id: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId });
-  if (!item) return res.status(404).json({ error: 'Project not found.' });
-  await Promise.all([
-    ResearchNotebook.deleteOne({ projectId: item._id, ownerId: req.userId, workspaceId: req.workspaceId }),
-    LiteratureReviewDocument.deleteOne({ projectId: item._id, ownerId: req.userId, workspaceId: req.workspaceId }),
-  ]);
-  return res.json({ ok: true });
+  return res.json(await deleteResearchProject(req.userId!, req.workspaceId!, req.params.id));
 }));
 
 // OpenAlex returns abstracts as an inverted index; rebuild the text by word position.
@@ -831,7 +923,13 @@ router.post('/papers', requireDatabase, authenticate, wrap(async (req, res) => {
     ? { ownerId: req.userId, workspaceId: req.workspaceId, $or: identityConditions }
     : { ownerId: req.userId, workspaceId: req.workspaceId, title: data.title };
   const existing = await Paper.findOne(duplicateQuery);
-  if (existing) return res.status(200).json({ paper: existing, alreadySaved: true });
+  if (existing) {
+    if ((!existing.keywords || existing.keywords.length === 0) && data.keywords.length > 0) {
+      existing.keywords = data.keywords;
+      await existing.save();
+    }
+    return res.status(200).json({ paper: existing, alreadySaved: true });
+  }
   const paper = await Paper.create({ ...data, doi, ...metadataSeed(data.source, data.externalId, doi), workspaceId: req.workspaceId, ownerId: req.userId });
   enqueuePaperEnrichment(String(req.userId), String(paper._id));
   return res.status(201).json({ paper, alreadySaved: false });
@@ -897,6 +995,31 @@ router.delete('/papers/:id', requireDatabase, authenticate, wrap(async (req, res
 router.get('/papers/:id', requireDatabase, authenticate, wrap(async (req, res) => {
   const paper = await Paper.findOne({ _id: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId });
   return paper ? res.json(paper) : res.status(404).json({ error: 'Paper not found.' });
+}));
+router.patch('/papers/:id/abstract', requireDatabase, authenticate, wrap(async (req, res) => {
+  if (!/^[a-f\d]{24}$/i.test(req.params.id)) return res.status(400).json({ error: 'Invalid paper identifier.' });
+  const body = z.object({ abstract: z.string().trim().min(80, 'Add at least 80 characters of verified abstract text.').max(50000) }).strict().safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: body.error.issues[0]?.message || 'Enter valid abstract text.' });
+  const paper = await Paper.findOneAndUpdate(
+    { _id: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId },
+    { $set: { abstract: body.data.abstract } },
+    { new: true, runValidators: true },
+  );
+  return paper ? res.json(paper) : res.status(404).json({ error: 'Paper not found in this workspace.' });
+}));
+router.get('/analysis/history', requireDatabase, authenticate, wrap(async (req, res) => {
+  const items: any[] = await Analysis.find({ ownerId: req.userId, workspaceId: req.workspaceId })
+    .sort({ createdAt: -1 }).limit(100).lean();
+  const paperIds = [...new Set(items.map((item) => String(item.paperId)))];
+  const papers: any[] = paperIds.length ? await Paper.find({ _id: { $in: paperIds }, ownerId: req.userId, workspaceId: req.workspaceId })
+    .select('title authors publicationYear venue source fileName publicationUrl').lean() : [];
+  const paperById = new Map(papers.map((paper) => [String(paper._id), paper]));
+  return res.json({ items: items.map((item) => ({ ...item, paper: paperById.get(String(item.paperId)) || null })) });
+}));
+router.delete('/analysis/history/:id', requireDatabase, authenticate, wrap(async (req, res) => {
+  if (!/^[a-f\d]{24}$/i.test(req.params.id)) return res.status(400).json({ error: 'Invalid analysis identifier.' });
+  const deleted = await Analysis.findOneAndDelete({ _id: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId });
+  return deleted ? res.json({ ok: true }) : res.status(404).json({ error: 'Analysis history item not found.' });
 }));
 router.get('/papers/:id/analysis', requireDatabase, authenticate, wrap(async (req, res) =>
   res.json({ items: await Analysis.find({ paperId: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId }).sort({ createdAt: -1 }).limit(20) })));

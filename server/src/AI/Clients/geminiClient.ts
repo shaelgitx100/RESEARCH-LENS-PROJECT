@@ -18,7 +18,7 @@ export async function generatePaperAnalysis(input: PaperAnalysisInput): Promise<
         responseMimeType: 'application/json',
         responseSchema: paperAnalysisResponseSchema,
         temperature: 0.2,
-        maxOutputTokens: 5000,
+        maxOutputTokens: 8000,
       },
     }));
 

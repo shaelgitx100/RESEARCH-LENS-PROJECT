@@ -1,11 +1,50 @@
 import { getJson } from './http';
 import type { PaperRecord, SearchParams, SearchResult } from './types';
+import { paceProvider } from './rateLimit';
 import { AppError } from '../Utils/AppError';
-type Item = { id?: number; title?: string; abstract?: string; authors?: string | Array<string | { name?: string }>; yearPublished?: number; journals?: Array<{ title?: string }>; downloadUrl?: string; sourceFulltextUrls?: string[]; doi?: string; citations?: number };
+type Item = { id?: number | string; title?: string; abstract?: string; authors?: string | Array<string | { name?: string }>; yearPublished?: number | string; journals?: Array<{ title?: string }>; fieldOfStudy?: string[] | string | null; keywords?: string[]; subjects?: string[]; downloadUrl?: string; sourceFulltextUrls?: string[]; doi?: string; citations?: number; links?: Array<{ url?: string; type?: string }> };
 export async function searchCore(p: SearchParams): Promise<SearchResult> {
-  const key = process.env.CORE_API_KEY; if (!key) throw new AppError(503, 'CORE search requires CORE_API_KEY. Configure a CORE API key to enable this source.');
-  const url = new URL('https://api.core.ac.uk/v3/search/works'); url.searchParams.set('q', [p.q, p.keywords, p.author].filter(Boolean).join(' ')); url.searchParams.set('limit', String(p.perPage)); url.searchParams.set('offset', String((p.page - 1) * p.perPage));
-  const data = await getJson<{ results?: Item[]; totalHits?: number }>(url.toString(), { Authorization: `Bearer ${key}` });
-  const results: PaperRecord[] = (data.results || []).map((w) => ({ title: w.title || 'Untitled', authors: (Array.isArray(w.authors) ? w.authors.map((a) => typeof a === 'string' ? a : a.name || '') : (w.authors || '').split(/[,;]|\band\b/)).map((a) => a.trim()).filter(Boolean), abstract: w.abstract || '', publicationYear: w.yearPublished, venue: w.journals?.[0]?.title || '', paperType: 'other', DOI: w.doi, source: 'core', externalId: String(w.id || ''), keywords: [], publicationUrl: w.downloadUrl || w.sourceFulltextUrls?.[0] || '', openAccess: true, citationCount: w.citations ?? null, referencedWorks: [] }));
-  return { results, total: data.totalHits || 0, page: p.page, notes: ['CORE indexes open-access repository records. Full text is linked only when supplied by the repository.'] };
+  const escapeFieldValue = (value: string) => `"${value.replace(/[\\\"]/g, '\\$&')}"`;
+  const queryParts = [p.q, p.keywords].filter(Boolean);
+  if (p.author?.trim()) queryParts.push(`authors:${escapeFieldValue(p.author.trim())}`);
+  if (p.venue?.trim()) queryParts.push(escapeFieldValue(p.venue.trim()));
+  const yearFilters = [
+    p.yearFrom ? `yearPublished>=${p.yearFrom}` : '',
+    p.yearTo ? `yearPublished<=${p.yearTo}` : '',
+  ].filter(Boolean);
+  const query = [queryParts.join(' '), ...(yearFilters.length ? [yearFilters.join(' AND ')] : [])].filter(Boolean).join(' AND ').trim();
+  if (!query) throw new AppError(400, 'Enter a search query to search CORE.');
+
+  // CORE allows limited unauthenticated API access. Keep requests within its
+  // published single-request rate and use the registered key when configured.
+  await paceProvider('core', 2100);
+  const url = new URL('https://api.core.ac.uk/v3/search/works/');
+  url.searchParams.set('q', query);
+  url.searchParams.set('limit', String(Math.min(Math.max(p.perPage, 1), 25)));
+  url.searchParams.set('offset', String((p.page - 1) * Math.min(Math.max(p.perPage, 1), 25)));
+  const headers: Record<string, string> = {};
+  const key = process.env.CORE_API_KEY?.trim();
+  if (key) headers.Authorization = `Bearer ${key}`;
+  const data = await getJson<{ results?: Item[]; totalHits?: number; total?: number }>(url.toString(), headers);
+  const results: PaperRecord[] = (data.results || []).map((w) => {
+    const authors = Array.isArray(w.authors)
+      ? w.authors.map((author) => typeof author === 'string' ? author : author.name || '')
+      : (w.authors || '').split(/[,;]|\band\b/);
+    const fullTextUrl = w.downloadUrl || w.sourceFulltextUrls?.[0]
+      || w.links?.find((link) => /full.?text|download|pdf/i.test(link.type || ''))?.url;
+    const coreUrl = w.id ? `https://core.ac.uk/works/${encodeURIComponent(String(w.id))}` : '';
+    return {
+      title: w.title || 'Untitled', authors: authors.map((author) => author.trim()).filter(Boolean),
+      abstract: w.abstract || '', publicationYear: Number(w.yearPublished) || undefined,
+      venue: w.journals?.[0]?.title || '', paperType: 'other', DOI: w.doi,
+      source: 'core', externalId: String(w.id || w.doi || ''),
+      keywords: [...new Set([...(Array.isArray(w.fieldOfStudy) ? w.fieldOfStudy : w.fieldOfStudy ? [w.fieldOfStudy] : []), ...(w.keywords || []), ...(w.subjects || [])].map((value) => value.trim()).filter(Boolean))].slice(0, 30),
+      publicationUrl: fullTextUrl || coreUrl, openAccess: !!fullTextUrl,
+      citationCount: w.citations ?? null, referencedWorks: [],
+    };
+  });
+  return {
+    results, total: data.totalHits ?? data.total ?? results.length, page: p.page, provider: 'core',
+    notes: ['CORE search results come from its open-access research index. Full text is linked only when CORE supplies a repository URL.'],
+  };
 }

@@ -7,6 +7,7 @@ const researchGapSchema = new Schema({
   projectId: { type: Schema.Types.ObjectId, ref: 'Project', index: true },
   workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', index: true },
   supportingPaperIds: [{ type: Schema.Types.ObjectId, ref: 'Paper' }],
+  analysisResult: { type: Schema.Types.Mixed },
   ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
 }, { timestamps: true });
 

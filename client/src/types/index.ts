@@ -7,14 +7,14 @@ export interface Project {
 }
 export interface Paper {
   _id: string; id: string; title: string; authors: string[]; abstract?: string; publicationYear?: number;
-  venue?: string; doi?: string; DOI?: string; source?: string; paperType?: string; keywords: string[]; publicationUrl?: string;
+  venue?: string; doi?: string; DOI?: string; source?: string; paperType?: string; keywords: string[]; publicationUrl?: string; submittedSourceUrl?: string;
   openAccess?: boolean; citationCount?: number; referenceCount?: number; referencedWorks?: string[]; isPreprint?: boolean;
   projectId?: string; externalId?: string; notes: string; tags: string[]; collections: string[]; read: boolean; analyzed: boolean;
   inLibrary?: boolean; isDemo: boolean; hasFullText: boolean; fullTextLength: number; createdAt?: string;
 }
 export interface PaperRecord {
   title: string; authors: string[]; abstract: string; publicationYear?: number; venue: string; paperType: 'journal' | 'conference' | 'preprint' | 'book' | 'other';
-  DOI?: string; source: string; externalId?: string; keywords: string[]; publicationUrl: string; openAccess: boolean; citationCount: number | null; referenceCount?: number | null;
+  DOI?: string; source: string; externalId?: string; keywords: string[]; publicationUrl: string; submittedSourceUrl?: string; openAccess: boolean; citationCount: number | null; referenceCount?: number | null;
   referencedWorks: string[]; institutions?: string[]; domain?: string; isPreprint?: boolean; inLibrary?: boolean;
 }
 export interface ApiError { error: string; details?: unknown }

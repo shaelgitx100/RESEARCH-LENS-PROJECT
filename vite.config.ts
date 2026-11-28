@@ -5,8 +5,7 @@ import { resolve } from 'node:path';
 
 export default defineConfig(({ mode }) => {
   const serverEnv = loadEnv(mode, resolve(process.cwd(), 'server'), '');
-  const apiTarget = serverEnv.API_URL || `http://127.0.0.1:${serverEnv.PORT || '3001'}`;
-
+  const apiTarget =serverEnv.API_URL || `http://127.0.0.1:${serverEnv.PORT || '5000'}`;
   return {
     base: process.env.VERCEL ? '/' : '/Research-Lens-Project/',
 

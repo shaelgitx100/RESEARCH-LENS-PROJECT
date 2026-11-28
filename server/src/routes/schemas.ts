@@ -31,7 +31,7 @@ export const paperRecord = z.object({
   title: str(600).min(1), authors: list(80, 160).default([]), abstract: str(20000).default(''),
   publicationYear: z.number().int().min(1500).max(2200).optional(), venue: str(300).default(''),
   paperType: z.enum(['journal', 'conference', 'preprint', 'book', 'other']).default('other'),
-  DOI: str(200).optional(), source: z.enum(['openalex', 'crossref', 'semanticscholar', 'arxiv', 'core', 'pubmed', 'doaj', 'manual']),
+  DOI: str(200).optional(), source: z.enum(['openalex', 'crossref', 'semanticscholar', 'google-scholar', 'arxiv', 'core', 'pubmed', 'doaj', 'manual']),
   externalId: str(300).optional(), keywords: list(30, 120).default([]), publicationUrl: httpUrl.default(''),
   openAccess: z.boolean().default(false), citationCount: z.number().int().min(0).nullable().optional(), referenceCount: z.number().int().min(0).nullable().optional(),
   referencedWorks: z.array(z.string().max(300)).max(1500).default([]), institutions: list(100, 200).optional(), domain: str(80).optional(),

@@ -133,3 +133,28 @@ export async function deleteWorkspace(ownerId: string, workspaceId: string) {
     replacementWorkspaceId: replacementWorkspace ? String(replacementWorkspace._id) : undefined,
   };
 }
+
+export async function deleteResearchProject(ownerId: string, workspaceId: string, projectId: string) {
+  if (!isValidObjectId(projectId)) throw new AppError(404, 'Project not found.');
+  const project = await Project.findOne({ _id: projectId, ownerId, workspaceId }).exec();
+  if (!project) throw new AppError(404, 'Project not found.');
+  const scope = { ownerId, workspaceId, projectId: project._id };
+  const paperIds = await Paper.distinct('_id', scope);
+  await Promise.all([
+    Paper.deleteMany(scope),
+    Analysis.deleteMany({ ownerId, workspaceId, paperId: { $in: paperIds } }),
+    AiFeatureResult.deleteMany({ ownerId, workspaceId, $or: [{ projectId: project._id }, { paperId: { $in: paperIds } }, { paperIds: { $in: paperIds } }] }),
+    Question.deleteMany(scope),
+    Report.deleteMany(scope),
+    ResearchGap.deleteMany(scope),
+    Citation.deleteMany({ ownerId, workspaceId, $or: [{ paperId: { $in: paperIds } }, { citedPaperId: { $in: paperIds } }] }),
+    ResearchNotebook.deleteMany(scope),
+    LiteratureReviewDocument.deleteMany(scope),
+    Annotation.deleteMany({ ownerId, paperId: { $in: paperIds } }),
+    KnowledgeNode.deleteMany({ ownerId, projectId: project._id }),
+    KnowledgeEdge.deleteMany({ ownerId, projectId: project._id }),
+    LiteratureReview.deleteMany({ ownerId, projectId: project._id }),
+  ]);
+  await Project.deleteOne({ _id: project._id, ownerId, workspaceId }).exec();
+  return { ok: true };
+}

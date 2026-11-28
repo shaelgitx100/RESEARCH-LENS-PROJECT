@@ -1,7 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Download, ExternalLink, Filter, GitBranch, RefreshCw, Search, X } from 'lucide-react';
-import { GraphCanvas } from '../graph/GraphCanvas';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDownLeft, ArrowUpRight, Download, ExternalLink, Filter, GitBranch, Orbit, Radar, RefreshCw, Search, TrendingUp, X } from 'lucide-react';
+import CitationVisualizations, { type CitationVizMode } from './CitationVisualizations';
+import {
+  CitationCursorFollower,
+  Magnetic,
+  ScrollProgressBar,
+  ScrollReveal,
+  SplitTextReveal,
+  TiltSurface,
+} from './experimental/MotionPrimitives';
 import './citation-network.css';
+
+const WebGLAtmosphere = lazy(() => import('./experimental/WebGLAtmosphere'));
 
 type NetworkPaper = {
   id: string;
@@ -176,6 +186,8 @@ export default function CitationNetwork({ token, workspaceId, projects, initialP
   const [pathTarget, setPathTarget] = useState('');
   const [path, setPath] = useState<string[]>([]);
   const [graphResetKey, setGraphResetKey] = useState(0);
+  const [vizMode, setVizMode] = useState<CitationVizMode>('timeline');
+  const networkRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setProjectId(initialProjectId || '');
@@ -448,23 +460,47 @@ export default function CitationNetwork({ token, workspaceId, projects, initialP
   };
 
   return (
-    <section className="citation-network">
-      <header className="citation-heading">
-        <div>
-          <div className="section-kicker">SOURCE-VERIFIED PUBLICATION RELATIONSHIPS</div>
-          <h2>Citation network</h2>
-          <p>Trace direct references and cited-by records. Similarity measures are labeled separately from citation evidence.</p>
-        </div>
-        <div className="citation-heading-actions">
-          <label className="citation-project-filter">Scope
-            <select value={projectId} onChange={(event) => setProjectId(event.target.value)}>
-              <option value="">All saved publications</option>
-              {projects.map((project) => <option key={project._id} value={project._id}>{project.title}</option>)}
-            </select>
-          </label>
-          <button className="button secondary" onClick={exportGraph} disabled={!data || !filteredPapers.length}><Download size={15}/> Export data</button>
-          <button className="button secondary" onClick={resolveMetadata} disabled={loading || resolvingMetadata || !unresolvedCount}><Search size={15} className={resolvingMetadata ? 'citation-spin' : ''}/>{resolvingMetadata ? 'Resolving…' : 'Resolve Missing Metadata'}</button>
-          <button className="button primary" onClick={refresh} disabled={loading || refreshing || !papers.length}><RefreshCw size={15} className={refreshing ? 'citation-spin' : ''}/>{refreshing ? 'Refreshing…' : 'Refresh provider data'}</button>
+    <section ref={networkRef} className="citation-network exp-citation-shell">
+      <ScrollProgressBar />
+      <CitationCursorFollower containerRef={networkRef} />
+      <div className="exp-film-grain" aria-hidden="true" />
+
+      <header className="citation-heading exp-editorial-hero">
+        <Suspense fallback={null}>
+          <WebGLAtmosphere />
+        </Suspense>
+        <div className="exp-hero-grid">
+          <div className="exp-hero-title-col">
+            <div className="exp-meta-strip">
+              <span className="section-kicker">[ 01 // SOURCE-VERIFIED TOPOLOGY ]</span>
+              <span className="exp-meta-dot" aria-hidden="true" />
+              <span className="exp-meta-code">SYSTEM::GRAPH_V3</span>
+            </div>
+            <h1 className="exp-oversized-title">
+              <SplitTextReveal text="CITATION" delay={0.04} step={0.025} />
+              <span className="exp-title-accent">
+                <SplitTextReveal text="NETWORK" delay={0.18} step={0.025} />
+              </span>
+            </h1>
+            <p className="exp-hero-lead">Trace direct references and cited-by records. Similarity measures are labeled separately from citation evidence.</p>
+          </div>
+          <div className="citation-heading-actions exp-hero-actions">
+            <label className="citation-project-filter">Scope
+              <select value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+                <option value="">All saved publications</option>
+                {projects.map((project) => <option key={project._id} value={project._id}>{project.title}</option>)}
+              </select>
+            </label>
+            <Magnetic>
+              <button className="button secondary exp-mag-btn" onClick={exportGraph} disabled={!data || !filteredPapers.length}><Download size={15}/> Export data</button>
+            </Magnetic>
+            <Magnetic>
+              <button className="button secondary exp-mag-btn" onClick={resolveMetadata} disabled={loading || resolvingMetadata || !unresolvedCount}><Search size={15} className={resolvingMetadata ? 'citation-spin' : ''}/>{resolvingMetadata ? 'Resolving…' : 'Resolve Missing Metadata'}</button>
+            </Magnetic>
+            <Magnetic>
+              <button className="button primary exp-mag-btn exp-btn-electric" onClick={refresh} disabled={loading || refreshing || !papers.length}><RefreshCw size={15} className={refreshing ? 'citation-spin' : ''}/>{refreshing ? 'Refreshing…' : 'Refresh provider data'}</button>
+            </Magnetic>
+          </div>
         </div>
       </header>
 
@@ -487,14 +523,34 @@ export default function CitationNetwork({ token, workspaceId, projects, initialP
           {data.coverage.retrievedAt && <span>Retrieved {new Date(data.coverage.retrievedAt).toLocaleString()}</span>}
         </div>
 
-        <div className="citation-metrics">
-          <article><span>{data.coverage.networkLimitReached ? 'Unique publications loaded' : 'Total publications'}</span><strong>{data.coverage.totalPublications}</strong><small>{data.coverage.networkLimitReached ? `${data.coverage.savedRecords} saved records; graph is capped` : `${data.coverage.savedRecords} saved records · duplicates merged`}</small></article>
-          <article><span>Citation relationships</span><strong>{data.coverage.citationRelationships}</strong><small>{data.coverage.networkLimitReached ? 'Verified links among loaded papers' : 'Verified directed links in library'}</small></article>
-          <article><span>Reference coverage</span><strong>{data.coverage.papersWithReferenceData}<i> / {data.coverage.networkedPublications}</i></strong><small>Unique graph papers with reference-list metadata</small></article>
-          <article><span>Connected communities</span><strong>{clusters.clusters.length}</strong><small>Components with direct citation links</small></article>
-        </div>
+        <ScrollReveal className="citation-metrics exp-metrics-grid" delay={0.05}>
+          <TiltSurface as="article" className="exp-metric-tile">
+            <span className="exp-tile-index">01</span>
+            <span>{data.coverage.networkLimitReached ? 'Unique publications loaded' : 'Total publications'}</span>
+            <strong>{data.coverage.totalPublications}</strong>
+            <small>{data.coverage.networkLimitReached ? `${data.coverage.savedRecords} saved records; graph is capped` : `${data.coverage.savedRecords} saved records · duplicates merged`}</small>
+          </TiltSurface>
+          <TiltSurface as="article" className="exp-metric-tile">
+            <span className="exp-tile-index">02</span>
+            <span>Citation relationships</span>
+            <strong>{data.coverage.citationRelationships}</strong>
+            <small>{data.coverage.networkLimitReached ? 'Verified links among loaded papers' : 'Verified directed links in library'}</small>
+          </TiltSurface>
+          <TiltSurface as="article" className="exp-metric-tile">
+            <span className="exp-tile-index">03</span>
+            <span>Reference coverage</span>
+            <strong>{data.coverage.papersWithReferenceData}<i> / {data.coverage.networkedPublications}</i></strong>
+            <small>Unique graph papers with reference-list metadata</small>
+          </TiltSurface>
+          <TiltSurface as="article" className="exp-metric-tile">
+            <span className="exp-tile-index">04</span>
+            <span>Connected communities</span>
+            <strong>{clusters.clusters.length}</strong>
+            <small>Components with direct citation links</small>
+          </TiltSurface>
+        </ScrollReveal>
 
-        <div className="citation-analytics">
+        <ScrollReveal className="citation-analytics exp-analytics-grid" delay={0.1}>
           <section className="citation-card citation-timeline">
             <div className="citation-card-head"><div><span className="section-kicker">PUBLICATION TIMELINE</span><h3>Research over time</h3></div><span>{yearCounts.length ? `${papers.filter((paper) => paper.year).length} dated records` : 'No year metadata'}</span></div>
             {yearCounts.length ? <div className="citation-bars" aria-label="Publication-year distribution">
@@ -524,9 +580,9 @@ export default function CitationNetwork({ token, workspaceId, projects, initialP
               : <p className="citation-muted">Not enough dated, topic-tagged publications across both comparison periods. No emerging direction is inferred.</p>}
             <small className="citation-muted">Signals compare provider keywords in the latest three observed publication years with the preceding three; they describe this library only.</small>
           </section>
-        </div>
+        </ScrollReveal>
 
-        <section className="citation-workspace">
+        <section className="citation-workspace exp-workspace-grid">
           <div className="citation-graph-column">
             <div className="citation-card citation-controls">
               <label className="citation-search"><Search size={15}/><input aria-label="Search publications" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a publication"/></label>
@@ -539,14 +595,68 @@ export default function CitationNetwork({ token, workspaceId, projects, initialP
               <label className="citation-checkbox"><input type="checkbox" checked={connectedOnly} onChange={(event) => setConnectedOnly(event.target.checked)}/> Has verified links</label>
               <button className="citation-reset" onClick={resetFilters}><X size={14}/> Reset filters</button>
             </div>
-            <div className="citation-legend">
-              <span><i className="legend-selected"/> Selected</span><span><i className="legend-citing"/> Citing paper</span><span><i className="legend-cited"/> Cited paper</span><span><i className="legend-cluster"/> Citation community</span><span><i className="legend-external"/> Expanded provider work</span>
-              <small>Node size uses provider citation counts when available; unknown counts are shown at a neutral size.</small>
+            <div className="citation-viz-bar">
+              <div className="citation-viz-tabs" role="tablist" aria-label="Citation visualization mode">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={vizMode === 'timeline'}
+                  className={vizMode === 'timeline' ? 'active' : ''}
+                  onClick={() => setVizMode('timeline')}
+                >
+                  <TrendingUp size={13} /> Timeline landscape
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={vizMode === 'radial'}
+                  className={vizMode === 'radial' ? 'active' : ''}
+                  onClick={() => setVizMode('radial')}
+                >
+                  <Orbit size={13} /> Radial orbit
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={vizMode === 'radar'}
+                  className={vizMode === 'radar' ? 'active' : ''}
+                  onClick={() => setVizMode('radar')}
+                >
+                  <Radar size={13} /> Radar chart
+                </button>
+              </div>
+              <div className="citation-legend">
+                <span><i className="legend-selected"/> Selected</span><span><i className="legend-citing"/> Citing paper</span><span><i className="legend-cited"/> Cited paper</span><span><i className="legend-cluster"/> Citation community</span><span><i className="legend-external"/> Expanded provider work</span>
+                <small>Node size uses provider citation counts when available; unknown counts are shown at a neutral size.</small>
+              </div>
             </div>
-            {filteredPapers.length ? <GraphCanvas
-              ariaLabel="Directed publication citation network. Arrows point from citing papers to cited papers."
-              key={graphResetKey} nodes={graphNodes} edges={graphEdges} selectedId={selectedId} onSelect={selectGraphNode} height={520} draggableNodes degreeSized={false} highContrast
-            /> : <div className="citation-empty citation-filter-empty"><Filter size={20}/><p>No publications match the current filters.</p><button className="button secondary" onClick={resetFilters}>Clear filters</button></div>}
+            {filteredPapers.length ? (
+              <div key={vizMode} className="exp-viz-wipe">
+                <CitationVisualizations
+                  mode={vizMode}
+                  papers={filteredPapers.map((paper, idx) => ({
+                    id: paper.id,
+                    title: paper.title,
+                    authors: paper.authors,
+                    year: paper.year,
+                    citationCount: paper.citationCount,
+                    referenceCount: paper.referenceCount,
+                    keywordsCount: paper.keywords.length,
+                    venue: paper.venue,
+                    isExternal: paper.isExternal,
+                    color: graphNodes[idx]?.color || 'var(--citation-node-default)',
+                  }))}
+                  edges={visibleEdges.map((edge, idx) => ({
+                    id: `${edge.source}>${edge.target}:${idx}`,
+                    source: edge.source,
+                    target: edge.target,
+                    provider: edge.provider,
+                  }))}
+                  selectedId={selectedId}
+                  onSelect={selectGraphNode}
+                />
+              </div>
+            ) : <div className="citation-empty citation-filter-empty"><Filter size={20}/><p>No publications match the current filters.</p><button className="button secondary" onClick={resetFilters}>Clear filters</button></div>}
             <div className="citation-graph-foot"><span>{filteredPapers.length} of {graphPapers.length} loaded graph papers · {visibleEdges.length} verified links shown</span><span>Drag nodes to arrange; drag the empty canvas to pan.</span><button className="citation-reset" onClick={() => setGraphResetKey((key) => key + 1)}>Reset graph</button></div>
             <section className="citation-card citation-enrichment">
               <div className="citation-card-head"><div><span className="section-kicker">IDENTIFIER RESOLUTION</span><h3>Publication metadata status</h3></div><span>{unresolvedCount} unresolved</span></div>
