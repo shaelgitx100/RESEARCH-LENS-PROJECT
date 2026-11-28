@@ -230,6 +230,10 @@
 .trends-citations { display: grid; min-width: 64px; grid-template-columns: auto 1fr; align-items: center; gap: 1px 5px; color: var(--accent); }
 .trends-citations strong { color: var(--text); font-size: 12px; text-align: right; }
 .trends-citations small { grid-column: 1 / -1; color: var(--muted); font-size: 9px; text-align: right; }
+.trends-save-paper { display: inline-grid; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; padding: 0; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: var(--accent); cursor: pointer; }
+.trends-save-paper:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.trends-save-paper:disabled { cursor: default; opacity: .65; }
+.trends-save-paper.is-saved { color: #79d59d; }
 .trends-paper-link { display: inline-flex; flex: 0 0 28px; justify-content: center; padding-top: 5px; color: var(--accent); }
 .trends-ranking-note { display: block; margin-top: 9px; color: var(--muted); font-size: 9px; line-height: 1.5; }
 .trends-no-papers { color: var(--muted); font-size: 11px; }

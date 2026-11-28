@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { ArrowDownWideNarrow, ArrowUpRight, Compass, LoaderCircle, RefreshCw, TrendingUp } from 'lucide-react';
+import { ArrowDownWideNarrow, ArrowUpRight, BookmarkPlus, Check, Compass, LoaderCircle, RefreshCw, TrendingUp } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import './research-trends.css';
 
@@ -11,6 +11,7 @@ type TrendPaper = {
   keywords?: string[];
   publicationUrl?: string;
   DOI?: string;
+  externalId?: string;
   citationCount?: number | null;
   openAccess?: boolean;
 };
@@ -50,9 +51,10 @@ function isTrendResponse(value: unknown): value is TrendResponse {
     && value.notes.every((note) => typeof note === 'string');
 }
 
-export default function ResearchTrends({ projectTitle, onDiscover }: {
+export default function ResearchTrends({ projectTitle, onDiscover, onSavePaper }: {
   projectTitle?: string;
   onDiscover: () => void;
+  onSavePaper: (paper: TrendPaper) => Promise<void>;
 }) {
   const currentYear = new Date().getFullYear();
   const [query, setQuery] = useState(projectTitle || '');
@@ -63,6 +65,23 @@ export default function ResearchTrends({ projectTitle, onDiscover }: {
   const [error, setError] = useState('');
   const [refreshedAt, setRefreshedAt] = useState('');
   const [selectedTopic, setSelectedTopic] = useState('');
+  const [savingPaperKey, setSavingPaperKey] = useState('');
+  const [savedPaperKeys, setSavedPaperKeys] = useState<Set<string>>(() => new Set());
+  const [saveError, setSaveError] = useState('');
+
+  const savePaper = async (paper: TrendPaper) => {
+    const key = paper.externalId || paper.DOI || paper.title;
+    setSavingPaperKey(key);
+    setSaveError('');
+    try {
+      await onSavePaper(paper);
+      setSavedPaperKeys((current) => new Set(current).add(key));
+    } catch (cause) {
+      setSaveError(cause instanceof Error ? cause.message : 'Could not save this paper to your literature library.');
+    } finally {
+      setSavingPaperKey('');
+    }
+  };
 
   useEffect(() => {
     setQuery(projectTitle || '');
@@ -149,7 +168,7 @@ export default function ResearchTrends({ projectTitle, onDiscover }: {
           {refreshedAt && <span>Updated {refreshedAt}</span>}
           <span>Citations are cumulative provider counts, not real-time citation velocity.</span>
         </div>
-        {error && <div className="trends-error" role="alert">{error}</div>}
+        {(error || saveError) && <div className="trends-error" role="alert">{error || saveError}</div>}
 
         {result && <>
           <div className="trends-section-head">
@@ -189,6 +208,9 @@ export default function ResearchTrends({ projectTitle, onDiscover }: {
                   {paper.keywords?.length ? <div className="trends-paper-topics">{paper.keywords.slice(0, 4).map((topic) => <span key={topic}>{topic}</span>)}</div> : null}
                 </div>
                 <div className="trends-citations"><ArrowDownWideNarrow size={14}/><strong>{paper.citationCount?.toLocaleString() ?? '—'}</strong><small>citations</small></div>
+                <button type="button" className={`trends-save-paper${savedPaperKeys.has(paper.externalId || paper.DOI || paper.title) ? ' is-saved' : ''}`} onClick={() => void savePaper(paper)} disabled={!!savingPaperKey || savedPaperKeys.has(paper.externalId || paper.DOI || paper.title)} aria-label={savedPaperKeys.has(paper.externalId || paper.DOI || paper.title) ? `${paper.title} saved to literature library` : `Save ${paper.title} to literature library`} title={savedPaperKeys.has(paper.externalId || paper.DOI || paper.title) ? 'Saved to literature library' : 'Save to literature library'}>
+                  {savingPaperKey === (paper.externalId || paper.DOI || paper.title) ? <LoaderCircle className="trends-spin" size={15}/> : savedPaperKeys.has(paper.externalId || paper.DOI || paper.title) ? <Check size={15}/> : <BookmarkPlus size={15}/>}
+                </button>
                 {href && <a className="trends-paper-link" href={href} target="_blank" rel="noreferrer" aria-label={`Open ${paper.title}`}><ArrowUpRight size={15}/></a>}
               </article>;
             })}</div> : <p className="trends-no-papers">No matching papers for this topic filter.</p>}
