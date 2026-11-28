@@ -1,4 +1,4 @@
-import { AppError } from '../Utils/AppError';
+import { AppError } from '../Utils/AppError.js';
 
 export async function getJson<T>(url: string, headers: Record<string, string> = {}, timeoutMs = 12000): Promise<T> {
   const ctrl = new AbortController();
