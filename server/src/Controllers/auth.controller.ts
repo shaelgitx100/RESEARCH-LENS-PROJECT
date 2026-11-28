@@ -3,7 +3,6 @@ import bcrypt from "bcryptjs";
 import { Request, Response } from "express";
 
 import User from "../Models/User.js";
-import { sendPasswordResetEmail } from "../Services/email.service.js";
 
 type AuthRequest = Pick<Request, "params" | "body">;
 type AuthResponse = Pick<Response, "status" | "json">;
@@ -51,7 +50,20 @@ export async function forgotPassword(
         const resetUrl =
             `${process.env.CLIENT_URL}/reset-password/${resetToken}`;
 
-        await sendPasswordResetEmail(user.email, resetUrl);
+        const webhook = process.env.PASSWORD_RESET_WEBHOOK_URL;
+        if (!webhook) {
+            user.resetTokenHash = undefined;
+            user.resetTokenExpiresAt = undefined;
+            await user.save();
+            return res.status(503).json({ message: "Password reset delivery is not configured." });
+        }
+        const delivery = await fetch(webhook, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ to: user.email, subject: "Reset your ResearchLens password", text: `Reset your password: ${resetUrl}`, resetUrl }),
+            signal: AbortSignal.timeout(8000),
+        });
+        if (!delivery.ok) throw new Error(`Password reset delivery failed (${delivery.status}).`);
 
         return res.json({
             message: "If an account exists, a reset link will be sent."

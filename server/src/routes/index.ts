@@ -20,7 +20,7 @@ import { recommendSemanticScholar } from '../Integrations/semanticScholar.js';
 import { extractPublicationIdentifiers, identifiersFromSource, normalizeDoi } from '../Integrations/publicationIdentifiers.js';
 import { enqueuePaperEnrichment } from '../Services/paperEnrichmentService.js';
 import { heavyLimiter } from '../Middleware/security.js';
-import { sendPasswordResetEmail } from '../Services/email.service.js';
+import { AppError } from '../Utils/AppError.js';
 import aiRoutes, { userAiLimit } from '../AI/Routes/ai.routes.js';
 import { compareSavedPapers } from '../AI/Services/comparisonAnalysis.service.js';
 import { generateFeatureResult } from '../AI/Services/featureGeneration.service.js';
@@ -184,14 +184,11 @@ async function loadWorkspaceProfile(ownerId: string, workspaceId: string) {
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 async function sendPasswordReset(to: string, resetUrl: string): Promise<void> {
   const webhook = process.env.PASSWORD_RESET_WEBHOOK_URL;
-  if (webhook) {
-    const response = await fetch(webhook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-      to, subject: 'Reset your ResearchLens password', text: `Reset your password: ${resetUrl}`, resetUrl,
-    }), signal: AbortSignal.timeout(8000) });
-    if (!response.ok) throw new Error(`Password reset delivery failed (${response.status}).`);
-    return;
-  }
-  await sendPasswordResetEmail(to, resetUrl);
+  if (!webhook) throw new AppError(503, 'Password reset delivery is not configured. Set PASSWORD_RESET_WEBHOOK_URL.');
+  const response = await fetch(webhook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+    to, subject: 'Reset your ResearchLens password', text: `Reset your password: ${resetUrl}`, resetUrl,
+  }), signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new AppError(503, `Password reset delivery failed (${response.status}).`);
 }
 const projectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid project identifier.');
 const reportCreateSchema = z.object({

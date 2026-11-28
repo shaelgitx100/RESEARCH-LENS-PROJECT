@@ -1,10 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { sendPasswordResetEmail } = vi.hoisted(() => ({
-  sendPasswordResetEmail: vi.fn(),
-}));
-vi.mock('../Services/email.service.js', () => ({ sendPasswordResetEmail }));
-
 import User from '../Models/User.js';
 import { resetPassword } from '../Controllers/auth.controller.js';
 
