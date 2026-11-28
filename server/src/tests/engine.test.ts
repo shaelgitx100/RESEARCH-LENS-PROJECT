@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeText } from '../analysis/paperAnalyzer';
-import { discoverGaps } from '../discovery/gapEngine';
-import { composite } from '../discovery/scorecard';
-import { buildGraph } from '../mapping/graphBuilder';
-import { computeTrends } from '../Services/trendService';
-import { buildCitationGraph } from '../Services/citationService';
-import { DEMO_PAPERS } from '../demo/demoData';
+import { analyzeText } from '../analysis/paperAnalyzer.js';
+import { discoverGaps } from '../discovery/gapEngine.js';
+import { composite } from '../discovery/scorecard.js';
+import { buildGraph } from '../mapping/graphBuilder.js';
+import { computeTrends } from '../Services/trendService.js';
+import { buildCitationGraph } from '../Services/citationService.js';
+import { DEMO_PAPERS } from '../demo/demoData.js';
 
 const mapTextToSection = (t: string[], s: string) => t.map((text) => ({ text, section: s }));
 const papers = DEMO_PAPERS.filter((d) => d.project === 0).map((d) => ({

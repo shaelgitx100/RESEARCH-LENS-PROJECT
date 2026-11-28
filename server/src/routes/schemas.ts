@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { objectId } from '../Middleware/validate';
+import { objectId } from '../Middleware/validate.js';
 
 export const password = z.string().min(10, 'At least 10 characters').max(128).regex(/[A-Za-z]/, 'Include a letter').regex(/\d/, 'Include a number');
 const str = (max: number) => z.string().trim().max(max);

@@ -1,6 +1,6 @@
 import multer from 'multer';
-import { env } from '../Config/env';
-import { AppError } from '../Utils/AppError';
+import { env } from '../Config/env.js';
+import { AppError } from '../Utils/AppError.js';
 
 export const pdfUpload = multer({
   storage: multer.memoryStorage(),

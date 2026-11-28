@@ -1,7 +1,7 @@
-import { getJson } from './http';
-import type { PaperRecord, SearchParams, SearchResult } from './types';
-import { paceProvider } from './rateLimit';
-import { AppError } from '../Utils/AppError';
+import { getJson } from './http.js';
+import type { PaperRecord, SearchParams, SearchResult } from './types.js';
+import { paceProvider } from './rateLimit.js';
+import { AppError } from '../Utils/AppError.js';
 type Item = { id?: number | string; title?: string; abstract?: string; authors?: string | Array<string | { name?: string }>; yearPublished?: number | string; journals?: Array<{ title?: string }>; fieldOfStudy?: string[] | string | null; keywords?: string[]; subjects?: string[]; downloadUrl?: string; sourceFulltextUrls?: string[]; doi?: string; citations?: number; links?: Array<{ url?: string; type?: string }> };
 export async function searchCore(p: SearchParams): Promise<SearchResult> {
   const escapeFieldValue = (value: string) => `"${value.replace(/[\\\"]/g, '\\$&')}"`;

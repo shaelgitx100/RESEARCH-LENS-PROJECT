@@ -1,6 +1,6 @@
-import type { PaperRecord, SearchParams, SearchResult } from './types';
-import { paceProvider } from './rateLimit';
-import { AppError } from '../Utils/AppError';
+import type { PaperRecord, SearchParams, SearchResult } from './types.js';
+import { paceProvider } from './rateLimit.js';
+import { AppError } from '../Utils/AppError.js';
 const dec = (s: string) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
 const all = (s: string, name: string) => [...s.matchAll(new RegExp(`<${name}[^>]*>([\\s\\S]*?)<\\/${name}>`, 'gi'))].map((m) => dec(m[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' '));
 async function xml(url: URL): Promise<string> { await paceProvider('ncbi', process.env.NCBI_API_KEY ? 110 : 350); const res = await fetch(url, { headers: { 'User-Agent': 'ResearchLens/1.0 (academic literature search)' }, signal: AbortSignal.timeout(12000) }); if (res.status === 429) throw new AppError(429, 'NCBI is rate limiting requests. Try again later.'); if (!res.ok) throw new AppError(502, `NCBI E-utilities responded with status ${res.status}.`); return res.text(); }

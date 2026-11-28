@@ -1,7 +1,7 @@
-import { LIMITATION_THEMES, matchFamilies, GROUPS } from '../analysis/taxonomy';
-import { discoverGaps } from '../discovery/gapEngine';
-import { GapPaper } from '../discovery/types';
-import { truncate } from '../Utils/text';
+import { LIMITATION_THEMES, matchFamilies, GROUPS } from '../analysis/taxonomy.js';
+import { discoverGaps } from '../discovery/gapEngine.js';
+import { GapPaper } from '../discovery/types.js';
+import { truncate } from '../Utils/text.js';
 
 const cell = (evs: { text: string }[] = []) => (evs.length ? evs.map((e) => truncate(e.text, 260)) : null);
 

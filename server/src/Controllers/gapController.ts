@@ -1,16 +1,16 @@
-import { discoverGaps } from '../discovery/gapEngine';
-import { composite, SCORE_DIMENSIONS, SCORECARD_FORMULA, scoreDimensions } from '../discovery/scorecard';
-import { q } from '../Middleware/validate';
-import { Paper } from '../Models/Paper';
-import { ResearchGap } from '../Models/ResearchGap';
-import { ResearchQuestion } from '../Models/ResearchQuestion';
-import { getOwnedProject, loadGapPapers } from '../Services/projectData';
-import { notify } from '../Services/notify';
-import { asyncHandler } from '../Utils/asyncHandler';
-import { AppError } from '../Utils/AppError';
-import { escapeRegex } from '../Utils/text';
-import { pageMeta, pageParams } from '../Utils/pagination';
-import { User } from '../Models/User';
+import { discoverGaps } from '../discovery/gapEngine.js';
+import { composite, SCORE_DIMENSIONS, SCORECARD_FORMULA, scoreDimensions } from '../discovery/scorecard.js';
+import { q } from '../Middleware/validate.js';
+import { Paper } from '../Models/Paper.js';
+import { ResearchGap } from '../Models/ResearchGap.js';
+import { ResearchQuestion } from '../Models/ResearchQuestion.js';
+import { getOwnedProject, loadGapPapers } from '../Services/projectData.js';
+import { notify } from '../Services/notify.js';
+import { asyncHandler } from '../Utils/asyncHandler.js';
+import { AppError } from '../Utils/AppError.js';
+import { escapeRegex } from '../Utils/text.js';
+import { pageMeta, pageParams } from '../Utils/pagination.js';
+import { User } from '../Models/User.js';
 
 const CAVEAT = 'Potential research gaps are generated from the collected and analyzed papers only. They are not established scientific facts and do not show that a topic is unexplored in the wider literature. Human academic review is required.';
 

@@ -1,5 +1,5 @@
-import { getJson } from './http';
-import type { PaperRecord, SearchParams, SearchResult } from './types';
+import { getJson } from './http.js';
+import type { PaperRecord, SearchParams, SearchResult } from './types.js';
 type Work = { DOI?: string; title?: string[]; author?: Array<{ given?: string; family?: string }>; abstract?: string; published?: { 'date-parts'?: number[][] }; 'published-online'?: { 'date-parts'?: number[][] }; 'published-print'?: { 'date-parts'?: number[][] }; 'container-title'?: string[]; URL?: string; type?: string; reference?: Array<{ DOI?: string }>; 'is-referenced-by-count'?: number };
 function crossrefPublicationDate(work: Work): string | undefined {
   const parts = work['published-online']?.['date-parts']?.[0]

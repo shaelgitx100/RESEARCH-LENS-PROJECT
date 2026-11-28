@@ -1,9 +1,9 @@
 import { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import multer from 'multer';
-import { AppError } from '../Utils/AppError';
-import { env } from '../Config/env';
-import { logger } from '../Utils/logger';
+import { AppError } from '../Utils/AppError.js';
+import { env } from '../Config/env.js';
+import { logger } from '../Utils/logger.js';
 
 export function notFound(_req: Request, _res: Response, next: NextFunction) {
   next(new AppError(404, 'Route not found'));

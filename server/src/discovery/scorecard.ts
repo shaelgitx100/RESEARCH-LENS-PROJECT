@@ -1,5 +1,5 @@
-import { extractDatasetNames, matchFamilies, REAL_WORLD_CUES } from '../analysis/taxonomy';
-import { GapEvidence, GapPaper } from './types';
+import { extractDatasetNames, matchFamilies, REAL_WORLD_CUES } from '../analysis/taxonomy.js';
+import { GapEvidence, GapPaper } from './types.js';
 
 export const SCORE_DIMENSIONS = [
   { key: 'evidenceStrength', label: 'Evidence strength' },

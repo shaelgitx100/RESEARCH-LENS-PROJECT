@@ -1,11 +1,11 @@
 import { Types } from 'mongoose';
-import { buildGraph } from '../mapping/graphBuilder';
-import { KnowledgeEdge } from '../Models/KnowledgeEdge';
-import { KnowledgeNode } from '../Models/KnowledgeNode';
-import { Paper } from '../Models/Paper';
-import { PaperAnalysis } from '../Models/PaperAnalysis';
-import { ResearchGap } from '../Models/ResearchGap';
-import { getOwnedProject } from './projectData';
+import { buildGraph } from '../mapping/graphBuilder.js';
+import { KnowledgeEdge } from '../Models/KnowledgeEdge.js';
+import { KnowledgeNode } from '../Models/KnowledgeNode.js';
+import { Paper } from '../Models/Paper.js';
+import { PaperAnalysis } from '../Models/PaperAnalysis.js';
+import { ResearchGap } from '../Models/ResearchGap.js';
+import { getOwnedProject } from './projectData.js';
 
 export async function rebuildGraph(ownerId: string, projectId: string) {
   const project: any = await getOwnedProject(ownerId, projectId);

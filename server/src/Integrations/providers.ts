@@ -1,12 +1,12 @@
-import { searchCrossref } from './crossref';
-import { searchOpenAlex } from './openAlex';
-import { searchSemanticScholar } from './semanticScholar';
-import { SearchParams, SearchResult } from './types';
-import { searchArxiv } from './arxiv';
-import { searchCore } from './core';
-import { searchPubMed } from './pubmed';
-import { searchDoaj } from './doaj';
-import { AppError } from '../Utils/AppError';
+import { searchCrossref } from './crossref.js';
+import { searchOpenAlex } from './openAlex.js';
+import { searchSemanticScholar } from './semanticScholar.js';
+import { SearchParams, SearchResult } from './types.js';
+import { searchArxiv } from './arxiv.js';
+import { searchCore } from './core.js';
+import { searchPubMed } from './pubmed.js';
+import { searchDoaj } from './doaj.js';
+import { AppError } from '../Utils/AppError.js';
 
 export type Provider = 'openalex' | 'crossref' | 'semanticscholar' | 'arxiv' | 'core' | 'pubmed' | 'doaj';
 

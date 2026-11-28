@@ -1,8 +1,8 @@
-import { comparePapers } from '../Services/compareService';
-import { Paper } from '../Models/Paper';
-import { PaperAnalysis } from '../Models/PaperAnalysis';
-import { asyncHandler } from '../Utils/asyncHandler';
-import { AppError } from '../Utils/AppError';
+import { comparePapers } from '../Services/compareService.js';
+import { Paper } from '../Models/Paper.js';
+import { PaperAnalysis } from '../Models/PaperAnalysis.js';
+import { asyncHandler } from '../Utils/asyncHandler.js';
+import { AppError } from '../Utils/AppError.js';
 
 export const compare = asyncHandler(async (req, res) => {
   const ids: string[] = req.body.paperIds;

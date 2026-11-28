@@ -1,9 +1,9 @@
 import { NextFunction, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { env } from '../Config/env';
-import { COOKIE_NAME } from './auth';
-import { AppError } from '../Utils/AppError';
-import { logger } from '../Utils/logger';
+import { env } from '../Config/env.js';
+import { COOKIE_NAME } from './auth.js';
+import { AppError } from '../Utils/AppError.js';
+import { logger } from '../Utils/logger.js';
 
 function strip(obj: any): any {
   if (Array.isArray(obj)) return obj.map(strip);

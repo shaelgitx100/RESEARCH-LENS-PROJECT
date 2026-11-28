@@ -1,5 +1,5 @@
-import { GROUPS, matchFamilies } from '../analysis/taxonomy';
-import { bigrams, uniq } from '../Utils/text';
+import { GROUPS, matchFamilies } from '../analysis/taxonomy.js';
+import { bigrams, uniq } from '../Utils/text.js';
 
 export interface TPaper { id: string; year?: number; keywords: string[]; domain?: string; venue?: string; methodology?: string }
 

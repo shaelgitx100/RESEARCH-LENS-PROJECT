@@ -1,4 +1,4 @@
-import { splitSentences, truncate } from '../Utils/text';
+import { splitSentences, truncate } from '../Utils/text.js';
 
 export interface Evidence { text: string; section?: string; page?: number; origin: 'sourceDerived' | 'userEdited' }
 export interface AnalysisResult {

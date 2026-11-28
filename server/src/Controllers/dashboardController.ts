@@ -1,13 +1,13 @@
-import { Paper } from '../Models/Paper';
-import { PaperAnalysis } from '../Models/PaperAnalysis';
-import { ResearchGap } from '../Models/ResearchGap';
-import { ResearchProject } from '../Models/ResearchProject';
-import { ResearchQuestion } from '../Models/ResearchQuestion';
-import { KnowledgeNode } from '../Models/KnowledgeNode';
-import { projectStats } from '../Services/projectData';
-import { computeTrends } from '../Services/trendService';
-import { asyncHandler } from '../Utils/asyncHandler';
-import { composite } from '../discovery/scorecard';
+import { Paper } from '../Models/Paper.js';
+import { PaperAnalysis } from '../Models/PaperAnalysis.js';
+import { ResearchGap } from '../Models/ResearchGap.js';
+import { ResearchProject } from '../Models/ResearchProject.js';
+import { ResearchQuestion } from '../Models/ResearchQuestion.js';
+import { KnowledgeNode } from '../Models/KnowledgeNode.js';
+import { projectStats } from '../Services/projectData.js';
+import { computeTrends } from '../Services/trendService.js';
+import { asyncHandler } from '../Utils/asyncHandler.js';
+import { composite } from '../discovery/scorecard.js';
 
 export const dashboard = asyncHandler(async (req, res) => {
   const owner = req.user!.id;

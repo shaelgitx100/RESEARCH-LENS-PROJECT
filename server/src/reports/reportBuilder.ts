@@ -1,5 +1,5 @@
-import { matchFamilies } from '../analysis/taxonomy';
-import { SCORE_DIMENSIONS, SCORECARD_FORMULA, composite, Dimension } from '../discovery/scorecard';
+import { matchFamilies } from '../analysis/taxonomy.js';
+import { SCORE_DIMENSIONS, SCORECARD_FORMULA, composite, Dimension } from '../discovery/scorecard.js';
 
 export interface RPaper {
   id: string; title: string; authors: string[]; year?: number; venue?: string; DOI?: string; publicationUrl?: string; isDemo?: boolean; abstract?: string;

@@ -1,12 +1,12 @@
-import { q } from '../Middleware/validate';
-import { Paper } from '../Models/Paper';
-import { PaperAnalysis } from '../Models/PaperAnalysis';
-import { ResearchGap } from '../Models/ResearchGap';
-import { ResearchProject } from '../Models/ResearchProject';
-import { ResearchQuestion } from '../Models/ResearchQuestion';
-import { asyncHandler } from '../Utils/asyncHandler';
-import { pageMeta, pageParams } from '../Utils/pagination';
-import { escapeRegex, truncate } from '../Utils/text';
+import { q } from '../Middleware/validate.js';
+import { Paper } from '../Models/Paper.js';
+import { PaperAnalysis } from '../Models/PaperAnalysis.js';
+import { ResearchGap } from '../Models/ResearchGap.js';
+import { ResearchProject } from '../Models/ResearchProject.js';
+import { ResearchQuestion } from '../Models/ResearchQuestion.js';
+import { asyncHandler } from '../Utils/asyncHandler.js';
+import { pageMeta, pageParams } from '../Utils/pagination.js';
+import { escapeRegex, truncate } from '../Utils/text.js';
 
 const ALL = ['papers', 'authors', 'topics', 'keywords', 'methodologies', 'gaps', 'questions', 'projects'];
 

@@ -1,5 +1,5 @@
-import { getJson } from './http';
-import type { PaperRecord, SearchParams, SearchResult } from './types';
+import { getJson } from './http.js';
+import type { PaperRecord, SearchParams, SearchResult } from './types.js';
 type Paper = { paperId?: string; title?: string; abstract?: string; year?: number; authors?: Array<{ name: string }>; venue?: string; url?: string; externalIds?: { DOI?: string }; citationCount?: number; referenceCount?: number; isOpenAccess?: boolean; openAccessPdf?: { url?: string }; fieldsOfStudy?: string[]; publicationTypes?: string[] };
 const paperFields = 'title,abstract,year,authors,venue,url,externalIds,citationCount,referenceCount,isOpenAccess,openAccessPdf,fieldsOfStudy,publicationTypes';
 const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, ' ').trim();

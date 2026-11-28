@@ -1,8 +1,8 @@
-import { Paper } from '../Models/Paper';
-import { PaperAnalysis } from '../Models/PaperAnalysis';
-import { getOwnedProject } from '../Services/projectData';
-import { computeTrends } from '../Services/trendService';
-import { asyncHandler } from '../Utils/asyncHandler';
+import { Paper } from '../Models/Paper.js';
+import { PaperAnalysis } from '../Models/PaperAnalysis.js';
+import { getOwnedProject } from '../Services/projectData.js';
+import { computeTrends } from '../Services/trendService.js';
+import { asyncHandler } from '../Utils/asyncHandler.js';
 
 export const trends = asyncHandler(async (req, res) => {
   const { projectId } = req.params;

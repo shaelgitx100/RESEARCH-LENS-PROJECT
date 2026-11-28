@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getJson } from '../Integrations/http';
-import { searchRecentOpenAlex } from '../Integrations/openAlex';
-import { searchRecentCrossref } from '../Integrations/crossref';
+import { getJson } from '../Integrations/http.js';
+import { searchRecentOpenAlex } from '../Integrations/openAlex.js';
+import { searchRecentCrossref } from '../Integrations/crossref.js';
 
 vi.mock('../Integrations/http', () => ({ getJson: vi.fn() }));
 

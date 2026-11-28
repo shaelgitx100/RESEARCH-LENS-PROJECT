@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
-import { Notification } from '../Models/Notification';
-import { User } from '../Models/User';
+import { Notification } from '../Models/Notification.js';
+import { User } from '../Models/User.js';
 
 type NType = 'paperAnalyzed' | 'gapIdentified' | 'reportGenerated' | 'projectUpdated' | 'libraryUpdated' | 'importFailed';
 

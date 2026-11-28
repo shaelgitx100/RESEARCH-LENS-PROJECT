@@ -1,7 +1,7 @@
-import { getJson } from './http';
-import type { PaperRecord, SearchParams, SearchResult } from './types';
-import { paceProvider } from './rateLimit';
-import { AppError } from '../Utils/AppError';
+import { getJson } from './http.js';
+import type { PaperRecord, SearchParams, SearchResult } from './types.js';
+import { paceProvider } from './rateLimit.js';
+import { AppError } from '../Utils/AppError.js';
 const decode = (s: string) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
 const tag = (s: string, name: string) => decode(s.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${name}>`, 'i'))?.[1]?.replace(/<[^>]+>/g, ' ') || '');
 export async function searchArxiv(p: SearchParams): Promise<SearchResult> {

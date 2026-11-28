@@ -1,5 +1,5 @@
-import { Notification } from '../Models/Notification';
-import { asyncHandler } from '../Utils/asyncHandler';
+import { Notification } from '../Models/Notification.js';
+import { asyncHandler } from '../Utils/asyncHandler.js';
 
 export const list = asyncHandler(async (req, res) => {
   const [items, unread] = await Promise.all([

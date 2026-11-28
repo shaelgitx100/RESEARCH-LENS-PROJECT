@@ -1,9 +1,9 @@
 import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { env } from '../Config/env';
-import { User } from '../Models/User';
-import { AppError } from '../Utils/AppError';
-import { logger } from '../Utils/logger';
+import { env } from '../Config/env.js';
+import { User } from '../Models/User.js';
+import { AppError } from '../Utils/AppError.js';
+import { logger } from '../Utils/logger.js';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace

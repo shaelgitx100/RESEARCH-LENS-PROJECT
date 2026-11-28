@@ -1,9 +1,9 @@
 import { Types } from 'mongoose';
-import { ResearchProject } from '../Models/ResearchProject';
-import { Paper } from '../Models/Paper';
-import { PaperAnalysis } from '../Models/PaperAnalysis';
-import { GapPaper } from '../discovery/types';
-import { AppError } from '../Utils/AppError';
+import { ResearchProject } from '../Models/ResearchProject.js';
+import { Paper } from '../Models/Paper.js';
+import { PaperAnalysis } from '../Models/PaperAnalysis.js';
+import { GapPaper } from '../discovery/types.js';
+import { AppError } from '../Utils/AppError.js';
 
 export async function getOwnedProject(ownerId: string, projectId: string) {
   const project = await ResearchProject.findOne({ _id: projectId, ownerId }).lean();

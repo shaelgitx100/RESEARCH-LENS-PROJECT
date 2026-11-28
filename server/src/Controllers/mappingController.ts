@@ -1,9 +1,9 @@
-import { KnowledgeEdge } from '../Models/KnowledgeEdge';
-import { KnowledgeNode } from '../Models/KnowledgeNode';
-import { getOwnedProject } from '../Services/projectData';
-import { rebuildGraph } from '../Services/graphService';
-import { asyncHandler } from '../Utils/asyncHandler';
-import { AppError } from '../Utils/AppError';
+import { KnowledgeEdge } from '../Models/KnowledgeEdge.js';
+import { KnowledgeNode } from '../Models/KnowledgeNode.js';
+import { getOwnedProject } from '../Services/projectData.js';
+import { rebuildGraph } from '../Services/graphService.js';
+import { asyncHandler } from '../Utils/asyncHandler.js';
+import { AppError } from '../Utils/AppError.js';
 
 export const getGraph = asyncHandler(async (req, res) => {
   const { projectId } = req.params;

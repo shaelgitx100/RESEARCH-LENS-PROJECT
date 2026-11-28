@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getJson } from '../Integrations/http';
-import { getOpenAlexTrends } from '../Integrations/openAlex';
+import { getJson } from '../Integrations/http.js';
+import { getOpenAlexTrends } from '../Integrations/openAlex.js';
 
 vi.mock('../Integrations/http', () => ({ getJson: vi.fn() }));
 

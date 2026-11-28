@@ -1,5 +1,5 @@
-import { getJson } from './http';
-import type { PaperRecord, SearchParams, SearchResult } from './types';
+import { getJson } from './http.js';
+import type { PaperRecord, SearchParams, SearchResult } from './types.js';
 type Article = { bibjson?: { title?: string; author?: Array<{ name?: string }>; abstract?: string; year?: string; journal?: { title?: string; publisher?: string }; identifier?: Array<{ type?: string; id?: string }>; link?: Array<{ url?: string; type?: string }>; subject?: Array<{ term?: string }> } };
 export async function searchDoaj(p: SearchParams): Promise<SearchResult> {
   const url = new URL('https://doaj.org/api/v3/search/articles/' + encodeURIComponent([p.q, p.keywords, p.author].filter(Boolean).join(' ') || '*')); url.searchParams.set('page', String(p.page - 1)); url.searchParams.set('pageSize', String(p.perPage));

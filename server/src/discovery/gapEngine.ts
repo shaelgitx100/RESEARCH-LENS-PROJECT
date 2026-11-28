@@ -1,6 +1,6 @@
-import { GROUPS, LIMITATION_THEMES } from '../analysis/taxonomy';
-import { bigrams, escapeRegex, stem, truncate, uniq } from '../Utils/text';
-import { EvidenceLabel, Ev, GapCategory, GapDraft, GapEvidence, GapPaper } from './types';
+import { GROUPS, LIMITATION_THEMES } from '../analysis/taxonomy.js';
+import { bigrams, escapeRegex, stem, truncate, uniq } from '../Utils/text.js';
+import { EvidenceLabel, Ev, GapCategory, GapDraft, GapEvidence, GapPaper } from './types.js';
 
 const POS = /\b(improv\w*|outperform\w*|reliable|robust|consistent|effective|accurate|faithful)\b/i;
 const NEG = /\b(fail\w*|degrad\w*|unreliable|inconsistent|sensitive|unstable|vulnerable|poor|worse|disagree\w*)\b|not robust|does not/i;

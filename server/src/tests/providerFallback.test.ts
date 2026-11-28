@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppError } from '../Utils/AppError';
-import type { SearchParams, SearchResult } from '../Integrations/types';
-import { searchOpenAlex } from '../Integrations/openAlex';
-import { searchSemanticScholar } from '../Integrations/semanticScholar';
-import { searchProvider } from '../Integrations/providers';
+import { AppError } from '../Utils/AppError.js';
+import type { SearchParams, SearchResult } from '../Integrations/types.js';
+import { searchOpenAlex } from '../Integrations/openAlex.js';
+import { searchSemanticScholar } from '../Integrations/semanticScholar.js';
+import { searchProvider } from '../Integrations/providers.js';
 
 vi.mock('../Integrations/openAlex', () => ({ searchOpenAlex: vi.fn() }));
 vi.mock('../Integrations/semanticScholar', () => ({ searchSemanticScholar: vi.fn() }));

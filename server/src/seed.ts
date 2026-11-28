@@ -1,6 +1,6 @@
-import { connectDB } from './Config/db';
-import { User } from './Models/User';
-import { loadDemo } from './Services/demoService';
+import { connectDB } from './Config/db.js';
+import { User } from './Models/User.js';
+import { loadDemo } from './Services/demoService.js';
 import mongoose from 'mongoose';
 
 /** Usage: npm run seed -- user@example.com  (loads the DEMO environment into an existing account) */

@@ -1,7 +1,7 @@
-import { extractDatasetNames, matchFamilies, METRICS } from '../analysis/taxonomy';
-import { uniq } from '../Utils/text';
-import { Dimension, composite } from './scorecard';
-import { GapCategory, GapPaper } from './types';
+import { extractDatasetNames, matchFamilies, METRICS } from '../analysis/taxonomy.js';
+import { uniq } from '../Utils/text.js';
+import { Dimension, composite } from './scorecard.js';
+import { GapCategory, GapPaper } from './types.js';
 
 export interface GapLike {
   title: string; category: GapCategory; supportingPaperIds: string[]; meta: Record<string, string>;

@@ -1,5 +1,5 @@
-import { extractDatasetNames, LIMITATION_THEMES, matchFamilies } from '../analysis/taxonomy';
-import { truncate } from '../Utils/text';
+import { extractDatasetNames, LIMITATION_THEMES, matchFamilies } from '../analysis/taxonomy.js';
+import { truncate } from '../Utils/text.js';
 
 export interface GPaper { id: string; title: string; authors: string[]; keywords: string[]; abstract?: string; analysis?: { methodology: { text: string }[]; datasets: { text: string }[]; limitations: { text: string }[] } }
 export interface GGap { id: string; title: string; category: string; description: string; supportingPaperIds: string[]; meta?: Record<string, string> }

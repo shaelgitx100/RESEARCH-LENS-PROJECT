@@ -1,10 +1,10 @@
 import { randomUUID } from 'crypto';
-import { LiteratureReview } from '../Models/LiteratureReview';
-import { Paper } from '../Models/Paper';
-import { PaperAnalysis } from '../Models/PaperAnalysis';
-import { getOwnedProject } from '../Services/projectData';
-import { asyncHandler } from '../Utils/asyncHandler';
-import { truncate } from '../Utils/text';
+import { LiteratureReview } from '../Models/LiteratureReview.js';
+import { Paper } from '../Models/Paper.js';
+import { PaperAnalysis } from '../Models/PaperAnalysis.js';
+import { getOwnedProject } from '../Services/projectData.js';
+import { asyncHandler } from '../Utils/asyncHandler.js';
+import { truncate } from '../Utils/text.js';
 
 export const get = asyncHandler(async (req, res) => {
   const { projectId } = req.params;

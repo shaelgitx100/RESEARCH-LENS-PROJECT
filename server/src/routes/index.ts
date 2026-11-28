@@ -2,7 +2,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
-import { PDFParse } from 'pdf-parse';
+import type { PDFParse as PDFParseType } from 'pdf-parse';
 import { z } from 'zod';
 import { createHash, randomBytes } from 'node:crypto';
 import { AiFeatureResult, Analysis, LiteratureReviewDocument, Paper, Project, Question, Report, ResearchNotebook, User, Workspace } from '../model/index.js';
@@ -939,8 +939,9 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
   if (req.file.mimetype !== 'application/pdf' && !req.file.originalname.toLowerCase().endsWith('.pdf')) {
     return res.status(415).json({ error: 'Only PDF files are supported.' });
   }
-  let parser: PDFParse | undefined;
+  let parser: PDFParseType | undefined;
   try {
+    const { PDFParse } = await import('pdf-parse');
     const projectId = req.body.projectId ? z.string().min(1).parse(req.body.projectId) : undefined;
     if (projectId && !await Project.exists({ _id: projectId, ownerId: req.userId, workspaceId: req.workspaceId })) return res.status(404).json({ error: 'Project not found.' });
     parser = new PDFParse({ data: req.file.buffer });
