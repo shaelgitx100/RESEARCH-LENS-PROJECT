@@ -53,6 +53,7 @@ const paperSchema = new Schema({
   projectId: { type: Schema.Types.ObjectId, index: true }, workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', index: true }, isDemo: { type: Boolean, default: false },
   ownerId: { type: Schema.Types.ObjectId, index: true }, notes: String,
   read: { type: Boolean, default: false }, fileName: String, extractedText: String,
+  pdfData: { type: Buffer, select: false }, hasPdf: { type: Boolean, default: false }, pageCount: Number,
 }, { timestamps: true });
 
 const analysisSchema = new Schema({
@@ -61,7 +62,7 @@ const analysisSchema = new Schema({
   ownerId: { type: Schema.Types.ObjectId, index: true },
   researchObjective: String, methodology: String, datasets: String, findings: String,
   limitations: String, futureWork: String, contributions: String, sourceReferences: [String],
-  analysisStatus: String, confidence: String, deepAnalysis: Schema.Types.Mixed, relatedLiterature: [Schema.Types.Mixed],
+  analysisStatus: String, confidence: String, deepAnalysis: Schema.Types.Mixed, visualAnalysis: Schema.Types.Mixed, relatedLiterature: [Schema.Types.Mixed],
   aiProvider: String, aiModel: String,
 }, { timestamps: true });
 

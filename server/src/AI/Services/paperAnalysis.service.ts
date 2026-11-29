@@ -1,10 +1,11 @@
 import { Analysis, Paper } from '../../model/index.js';
 import { AppError } from '../../Utils/AppError.js';
 import { runPaperAnalysis } from './aiOrchestrator.service.js';
+import { analyzeVisualElements } from './visualIntelligence.service.js';
 
 export async function analyzeSavedPaper(paperId: string, ownerId: string, workspaceId: string) {
   const paper = await Paper.findOne({ _id: paperId, ownerId, workspaceId })
-    .select('title authors abstract publicationYear venue extractedText fileName publicationUrl')
+    .select('title authors abstract publicationYear venue extractedText fileName publicationUrl +pdfData')
     .lean().exec() as any;
   if (!paper) throw new AppError(404, 'Paper not found.');
 
@@ -13,14 +14,22 @@ export async function analyzeSavedPaper(paperId: string, ownerId: string, worksp
     throw new AppError(422, 'This paper needs an abstract or extracted text of at least 80 characters before analysis.');
   }
 
-  const { analysis, model } = await runPaperAnalysis({
-    title: paper.title,
-    authors: paper.authors || [],
-    abstract: paper.abstract,
-    publicationYear: paper.publicationYear,
-    venue: paper.venue,
-    sourceText,
-  });
+  const [{ analysis, model }, visualAnalysis] = await Promise.all([
+    runPaperAnalysis({
+      title: paper.title,
+      authors: paper.authors || [],
+      abstract: paper.abstract,
+      publicationYear: paper.publicationYear,
+      venue: paper.venue,
+      sourceText,
+    }),
+    analyzeVisualElements(paper.pdfData, paper.title, sourceText),
+  ]);
+
+  const enrichedDeepAnalysis = {
+    ...analysis,
+    visualAnalysis,
+  };
 
   const savedAnalysis = await Analysis.create({
     paperId: paper._id,
@@ -36,7 +45,8 @@ export async function analyzeSavedPaper(paperId: string, ownerId: string, worksp
     sourceReferences: [paper.fileName || paper.publicationUrl || paper.title],
     analysisStatus: 'Gemini-assisted; researcher review required',
     confidence: analysis.overallConfidence,
-    deepAnalysis: analysis,
+    deepAnalysis: enrichedDeepAnalysis,
+    visualAnalysis,
     aiProvider: 'Google Gemini',
     aiModel: model,
   });

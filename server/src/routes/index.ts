@@ -24,6 +24,7 @@ import { AppError } from '../Utils/AppError.js';
 import aiRoutes, { userAiLimit } from '../AI/Routes/ai.routes.js';
 import { compareSavedPapers } from '../AI/Services/comparisonAnalysis.service.js';
 import { generateFeatureResult } from '../AI/Services/featureGeneration.service.js';
+import { renderPdfPageImage } from '../AI/Services/visualIntelligence.service.js';
 import { createWorkspace, deleteResearchProject, deleteWorkspace, renameWorkspace, resolveWorkspace } from '../Services/workspaceService.js';
 import { initialLiteratureReviewSections, isValidEditorDocument, sourceContainsEvidenceQuote } from '../Services/literatureReviewWorkspaceService.js';
 import {
@@ -954,12 +955,17 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
     const title = (String(req.body.title || '').trim() || metadataTitle || req.file.originalname.replace(/\.pdf$/i, '')).slice(0, 500);
     const metadataAuthor = typeof info.Author === 'string' ? info.Author.trim() : '';
     const identifiers = extractPublicationIdentifiers([req.file.originalname, metadataText, extractedText].join('\n'));
+    const storePdfBinary = req.file.buffer.length <= 10 * 1024 * 1024;
     const paper = await Paper.create({
       title, authors: metadataAuthor ? metadataAuthor.split(/\s*;\s*/).filter(Boolean).slice(0, 100) : [],
       source: 'PDF upload', fileName: req.file.originalname,
       ...(Object.keys(identifiers).length ? { discoveredIdentifiers: identifiers } : {}),
       metadataStatus: 'pending', metadataAttempts: 0,
-      extractedText, ...(projectId ? { projectId } : {}), workspaceId: req.workspaceId, ownerId: req.userId,
+      extractedText,
+      ...(storePdfBinary ? { pdfData: req.file.buffer } : {}),
+      hasPdf: storePdfBinary,
+      pageCount: parsed.total,
+      ...(projectId ? { projectId } : {}), workspaceId: req.workspaceId, ownerId: req.userId,
     });
     enqueuePaperEnrichment(String(req.userId), String(paper._id));
     return res.status(201).json({ paper, characters: extractedText.length, pages: parsed.total });
@@ -1021,6 +1027,31 @@ router.delete('/analysis/history/:id', requireDatabase, authenticate, wrap(async
 }));
 router.get('/papers/:id/analysis', requireDatabase, authenticate, wrap(async (req, res) =>
   res.json({ items: await Analysis.find({ paperId: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId }).sort({ createdAt: -1 }).limit(20) })));
+router.get('/papers/:id/visual-analysis', requireDatabase, authenticate, wrap(async (req, res) => {
+  if (!/^[a-f\d]{24}$/i.test(req.params.id)) return res.status(400).json({ error: 'Invalid paper identifier.' });
+  const latest = await Analysis.findOne({ paperId: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId })
+    .sort({ createdAt: -1 })
+    .select('visualAnalysis deepAnalysis.visualAnalysis createdAt aiModel')
+    .lean() as any;
+  if (!latest) return res.status(404).json({ error: 'No analysis found for this paper yet.' });
+  return res.json({ visualAnalysis: latest.visualAnalysis ?? latest.deepAnalysis?.visualAnalysis ?? null });
+}));
+router.get('/papers/:id/pages/:page', requireDatabase, authenticate, wrap(async (req, res) => {
+  if (!/^[a-f\d]{24}$/i.test(req.params.id)) return res.status(400).json({ error: 'Invalid paper identifier.' });
+  const pageNumber = Number(req.params.page);
+  if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > 500) {
+    return res.status(400).json({ error: 'Invalid page number.' });
+  }
+  const paper = await Paper.findOne({ _id: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId })
+    .select('+pdfData pageCount')
+    .lean() as any;
+  if (!paper) return res.status(404).json({ error: 'Paper not found.' });
+  if (!paper.pdfData) return res.status(404).json({ error: 'Original PDF binary is not stored for this paper.' });
+  const buf = Buffer.isBuffer(paper.pdfData) ? paper.pdfData : Buffer.from(paper.pdfData.buffer || paper.pdfData);
+  const dataUrl = await renderPdfPageImage(buf, pageNumber);
+  if (!dataUrl) return res.status(404).json({ error: 'Requested PDF page was not found.' });
+  return res.json({ page: pageNumber, totalPages: paper.pageCount ?? null, dataUrl });
+}));
 router.post('/compare', requireDatabase, authenticate, userAiLimit, wrap(async (req, res) => {
   const parsed = compareRequestSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Select between two and six distinct publications.' });
