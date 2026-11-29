@@ -844,6 +844,29 @@ router.get('/papers/recent', wrap(async (req, res) => {
   const providerResults = await Promise.allSettled([
     searchRecentOpenAlex(fromDate, toDate, perPage),
     searchRecentCrossref(fromDate, toDate, perPage),
+    ...(['semanticscholar', 'pubmed', 'core', 'arxiv', 'doaj'] as const).map((provider) =>
+      searchProvider(provider, {
+        q: 'research',
+        yearFrom: Number(fromDate.slice(0, 4)),
+        yearTo: Number(toDate.slice(0, 4)),
+        page: 1,
+        perPage,
+      }).then((result) => ({
+        results: result.results.filter((paper) => {
+          if (paper.publicationYear && (paper.publicationYear < Number(fromDate.slice(0, 4)) || paper.publicationYear > Number(toDate.slice(0, 4)))) return false;
+          if (paper.publicationDate && /^\d{4}-\d{2}-\d{2}$/.test(paper.publicationDate)) {
+            return paper.publicationDate >= fromDate && paper.publicationDate <= toDate;
+          }
+          return true;
+        }),
+        total: result.total,
+        provider: provider === 'semanticscholar' ? 'Semantic Scholar'
+          : provider === 'pubmed' ? 'PubMed'
+          : provider === 'core' ? 'CORE'
+          : provider === 'arxiv' ? 'arXiv'
+          : 'DOAJ',
+      })),
+    ),
   ]);
   const available = providerResults.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
   if (!available.length) {
@@ -869,7 +892,8 @@ router.get('/papers/recent', wrap(async (req, res) => {
     fetchedAt: new Date().toISOString(),
     sources: available.map((provider) => provider.provider),
     notes: [
-      'Worldwide records are aggregated from OpenAlex and Crossref. Provider indexing can lag publication, and this feed is not a complete or instantaneous census of every paper.',
+      'Records are combined from OpenAlex, Semantic Scholar, PubMed, CORE, Crossref, arXiv, and DOAJ. Provider indexing can lag publication, and coverage is not a complete or instantaneous census of every paper.',
+      'OpenAlex and Crossref use the selected date window. Semantic Scholar, PubMed, CORE, arXiv, and DOAJ are queried with the broad term “research”; results are year-filtered where year metadata is available because these integrations do not expose a consistent global date-window feed. Records without exact publication dates may be older than the selected day or week.',
       ...(unavailable ? [`${unavailable} academic source(s) were unavailable for this refresh.`] : []),
     ],
   });
