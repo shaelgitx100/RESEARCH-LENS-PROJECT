@@ -109,7 +109,8 @@ export default function App(){
  return <Workspace auth={auth} onAuth={setAuth} onLogout={()=>{localStorage.removeItem('researchlens-auth');setAuth(null)}}/>;
 }
 function Workspace({auth,onAuth,onLogout}:{auth:AuthState;onAuth:(value:AuthState)=>void;onLogout:()=>void}){
- const networkInterface=window.location.hostname==='192.168.1.96';
+ const hostname=window.location.hostname.toLowerCase();
+ const networkInterface=!['localhost','127.0.0.1','0.0.0.0','::1','[::1]'].includes(hostname);
  const [topbarScrolled,setTopbarScrolled]=useState(()=>window.scrollY>12);
  const [localSidebarVisible,setLocalSidebarVisible]=useState(()=>!networkInterface&&window.innerWidth>900);
  const typographyStorageKey=networkInterface?'researchlens-network':'researchlens-local';

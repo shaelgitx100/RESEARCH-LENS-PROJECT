@@ -180,7 +180,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
  .notebook-confirm-dialog>div{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
  .notebook-layout{display:grid;grid-template-columns:minmax(180px,220px) minmax(0,1fr) minmax(240px,285px);align-items:start;gap:14px}
  .notebook-outline,.notebook-sources{position:sticky;top:82px;display:grid;gap:14px;min-width:0;padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--panel)}
- .notebook-outline{position:fixed;left:max(268px,calc((100vw - 1700px)/2 + 268px));top:76px;z-index:4;width:220px;max-height:calc(100vh - 92px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ .notebook-outline{position:sticky;left:auto;top:82px;z-index:4;width:auto;max-height:calc(100vh - 92px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
  .notebook-panel-heading{display:grid;gap:5px}
  .notebook-panel-heading>span{color:var(--muted);font-size:8px;font-weight:750;letter-spacing:.13em}
  .notebook-panel-heading>strong{font-size:13px;font-weight:650}
