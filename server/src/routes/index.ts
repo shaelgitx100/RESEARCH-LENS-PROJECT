@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import multer from 'multer';
 import type { PDFParse as PDFParseType } from 'pdf-parse';
 import { z } from 'zod';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { AiFeatureResult, Analysis, LiteratureReviewDocument, Paper, Project, Question, Report, ResearchNotebook, User, Workspace } from '../model/index.js';
 import { ResearchGap } from '../Models/ResearchGap.js';
 import { Citation } from '../Models/Citation.js';
@@ -25,6 +25,7 @@ import aiRoutes, { userAiLimit } from '../AI/Routes/ai.routes.js';
 import { compareSavedPapers } from '../AI/Services/comparisonAnalysis.service.js';
 import { generateFeatureResult } from '../AI/Services/featureGeneration.service.js';
 import { renderPdfPageImage } from '../AI/Services/visualIntelligence.service.js';
+import { sendPasswordResetCode } from '../Services/emailService.js';
 import { createWorkspace, deleteResearchProject, deleteWorkspace, renameWorkspace, resolveWorkspace } from '../Services/workspaceService.js';
 import { initialLiteratureReviewSections, isValidEditorDocument, sourceContainsEvidenceQuote } from '../Services/literatureReviewWorkspaceService.js';
 import {
@@ -183,14 +184,7 @@ async function loadWorkspaceProfile(ownerId: string, workspaceId: string) {
   return workspace;
 }
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
-async function sendPasswordReset(to: string, resetUrl: string): Promise<void> {
-  const webhook = process.env.PASSWORD_RESET_WEBHOOK_URL;
-  if (!webhook) throw new AppError(503, 'Password reset delivery is not configured. Set PASSWORD_RESET_WEBHOOK_URL.');
-  const response = await fetch(webhook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-    to, subject: 'Reset your ResearchLens password', text: `Reset your password: ${resetUrl}`, resetUrl,
-  }), signal: AbortSignal.timeout(8000) });
-  if (!response.ok) throw new AppError(503, `Password reset delivery failed (${response.status}).`);
-}
+const resetCodeHash = (email: string, code: string) => tokenHash(`${email.toLowerCase().trim()}:${code.trim()}`);
 const projectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid project identifier.');
 const reportCreateSchema = z.object({
   projectId: projectIdSchema,
@@ -553,25 +547,59 @@ router.get('/auth/avatar', requireDatabase, authenticate, wrap(async (req, res) 
   return res.send(workspace.profile.avatar.data);
 }));
 
-router.post('/auth/forgot-password', requireDatabase, wrap(async (req, res) => {
-  const email = z.string().email().max(254).transform((value) => value.toLowerCase()).parse(req.body.email);
+router.post('/auth/forgot-password', requireDatabase, heavyLimiter, wrap(async (req, res) => {
+  const email = z.string().email().max(254).transform((value) => value.toLowerCase().trim()).parse(req.body.email);
   const user = await User.findOne({ email });
   if (user) {
-    const rawToken = randomBytes(32).toString('hex');
-    user.resetTokenHash = tokenHash(rawToken);
+    const code = String(randomInt(100000, 1000000));
+    user.resetTokenHash = resetCodeHash(email, code);
     user.resetTokenExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
     await user.save();
-    const base = process.env.PUBLIC_APP_URL || 'http://localhost:5173';
-    try { await sendPasswordReset(email, `${base.replace(/\/$/, '')}/?resetToken=${rawToken}&resetEmail=${encodeURIComponent(email)}`); }
-    catch (error) { user.resetTokenHash = undefined; user.resetTokenExpiresAt = undefined; await user.save(); throw error; }
+    try {
+      await sendPasswordResetCode({ to: email, code, recipientName: user.name });
+    } catch (error) {
+      user.resetTokenHash = undefined;
+      user.resetTokenExpiresAt = undefined;
+      await user.save();
+      throw error;
+    }
   }
-  return res.json({ message: 'If an account exists for that email, a reset link has been sent.' });
+  return res.json({ message: 'If an account exists for that email, a 6-digit verification code has been sent.' });
 }));
 
-router.post('/auth/reset-password', requireDatabase, wrap(async (req, res) => {
-  const body = z.object({ email: z.string().email().max(254), token: z.string().length(64).regex(/^[a-f0-9]+$/), password: passwordSchema }).parse(req.body);
-  const user = await User.findOne({ email: body.email.toLowerCase(), resetTokenHash: tokenHash(body.token), resetTokenExpiresAt: { $gt: new Date() } }).select('+resetTokenHash +resetTokenExpiresAt');
-  if (!user) return res.status(400).json({ error: 'The reset link is invalid or expired.' });
+router.post('/auth/verify-reset-code', requireDatabase, heavyLimiter, wrap(async (req, res) => {
+  const body = z.object({
+    email: z.string().email().max(254),
+    code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit verification code.'),
+  }).parse(req.body);
+  const user = await User.findOne({
+    email: body.email.toLowerCase().trim(),
+    resetTokenHash: resetCodeHash(body.email, body.code),
+    resetTokenExpiresAt: { $gt: new Date() },
+  }).select('_id').lean();
+  if (!user) return res.status(400).json({ error: 'The verification code is invalid or expired.' });
+  return res.json({ valid: true });
+}));
+
+router.post('/auth/reset-password', requireDatabase, heavyLimiter, wrap(async (req, res) => {
+  const body = z.object({
+    email: z.string().email().max(254),
+    code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit verification code.').optional(),
+    token: z.string().length(64).regex(/^[a-f0-9]+$/).optional(),
+    password: passwordSchema,
+  }).refine((data) => Boolean(data.code || data.token), {
+    message: 'Enter the 6-digit verification code.',
+  }).parse(req.body);
+
+  const normalizedEmail = body.email.toLowerCase().trim();
+  const expectedHash = body.code ? resetCodeHash(normalizedEmail, body.code) : tokenHash(body.token!);
+  const user = await User.findOne({
+    email: normalizedEmail,
+    resetTokenHash: expectedHash,
+    resetTokenExpiresAt: { $gt: new Date() },
+  }).select('+resetTokenHash +resetTokenExpiresAt');
+
+  if (!user) return res.status(400).json({ error: 'The verification code is invalid or expired.' });
   user.passwordHash = await bcrypt.hash(body.password, 12);
   user.resetTokenHash = undefined;
   user.resetTokenExpiresAt = undefined;
