@@ -8,6 +8,11 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { AiFeatureResult, Analysis, LiteratureReviewDocument, Paper, Project, Question, Report, ResearchNotebook, User, Workspace } from '../model/index.js';
 import { ResearchGap } from '../Models/ResearchGap.js';
 import { Citation } from '../Models/Citation.js';
+import Annotation from '../Models/Annotation.js';
+import { KnowledgeEdge } from '../Models/KnowledgeEdge.js';
+import { KnowledgeNode } from '../Models/KnowledgeNode.js';
+import { LiteratureReview } from '../Models/LiteratureReview.js';
+import { Notification } from '../Models/Notification.js';
 import { isDatabaseConnected } from '../Config/db.js';
 import citationRoutes from './citationRoutes.js';
 import researchGapRoutes from './researchGapRoutes.js';
@@ -464,6 +469,60 @@ router.put('/auth/password', requireDatabase, authenticate, wrap(async (req, res
   user.passwordHash = await bcrypt.hash(newPassword, 12);
   await user.save();
   return res.json({ message: 'Password updated successfully.' });
+}));
+
+router.get('/auth/export', requireDatabase, authenticate, wrap(async (req, res) => {
+  const ownerId = req.userId!;
+  const [user, workspaces, projects, papers, analyses, aiFeatureResults, questions, reports,
+    notebooks, literatureReviewDocuments, researchGaps, citations, annotations, knowledgeNodes,
+    knowledgeEdges, literatureReviews, notifications] = await Promise.all([
+    User.findById(ownerId).select('name email institution bio preferences createdAt updatedAt').lean(),
+    Workspace.find({ ownerId }).lean(),
+    Project.find({ ownerId }).lean(),
+    Paper.find({ ownerId }).select('-pdfData').lean(),
+    Analysis.find({ ownerId }).lean(),
+    AiFeatureResult.find({ ownerId }).lean(),
+    Question.find({ ownerId }).lean(),
+    Report.find({ ownerId }).lean(),
+    ResearchNotebook.find({ ownerId }).lean(),
+    LiteratureReviewDocument.find({ ownerId }).lean(),
+    ResearchGap.find({ ownerId }).lean(),
+    Citation.find({ ownerId }).lean(),
+    Annotation.find({ ownerId }).lean(),
+    KnowledgeNode.find({ ownerId }).lean(),
+    KnowledgeEdge.find({ ownerId }).lean(),
+    LiteratureReview.find({ ownerId }).lean(),
+    Notification.find({ ownerId }).lean(),
+  ]);
+  if (!user) return res.status(404).json({ error: 'Account not found.' });
+  return res.json({
+    exportedAt: new Date().toISOString(),
+    account: user,
+    data: { workspaces, projects, papers, analyses, aiFeatureResults, questions, reports,
+      notebooks, literatureReviewDocuments, researchGaps, citations, annotations,
+      knowledgeNodes, knowledgeEdges, literatureReviews, notifications },
+  });
+}));
+
+router.delete('/auth/account', requireDatabase, authenticate, heavyLimiter, wrap(async (req, res) => {
+  const body = z.object({ currentPassword: z.string().min(1).max(128), confirmation: z.literal('DELETE') }).parse(req.body);
+  const user = await User.findById(req.userId).select('+passwordHash').exec();
+  if (!user) return res.status(404).json({ error: 'Account not found.' });
+  if (!await bcrypt.compare(body.currentPassword, user.passwordHash)) {
+    return res.status(400).json({ error: 'The password is incorrect. Your account was not deleted.' });
+  }
+
+  const ownerId = user._id;
+  await Promise.all([
+    Workspace.deleteMany({ ownerId }), Project.deleteMany({ ownerId }), Paper.deleteMany({ ownerId }),
+    Analysis.deleteMany({ ownerId }), AiFeatureResult.deleteMany({ ownerId }), Question.deleteMany({ ownerId }),
+    Report.deleteMany({ ownerId }), ResearchNotebook.deleteMany({ ownerId }),
+    LiteratureReviewDocument.deleteMany({ ownerId }), ResearchGap.deleteMany({ ownerId }),
+    Citation.deleteMany({ ownerId }), Annotation.deleteMany({ ownerId }), KnowledgeNode.deleteMany({ ownerId }),
+    KnowledgeEdge.deleteMany({ ownerId }), LiteratureReview.deleteMany({ ownerId }), Notification.deleteMany({ ownerId }),
+  ]);
+  await User.deleteOne({ _id: ownerId }).exec();
+  return res.json({ deleted: true });
 }));
 
 router.get('/auth/profile', requireDatabase, authenticate, wrap(async (req, res) => {

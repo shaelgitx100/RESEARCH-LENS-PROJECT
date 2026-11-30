@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -105,7 +105,28 @@ type Props = {
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   onSignOut: () => void;
   onDeleteWorkspace?: () => void;
+  onExportAccount: () => Promise<AccountExportData>;
+  onDeleteAccount: (currentPassword: string) => Promise<void>;
 };
+
+type AccountExportData = {
+  exportedAt: string;
+  account: Record<string, unknown>;
+  data: Record<string, unknown[]>;
+};
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[character] || character);
+}
+
+function exportHtml(data: AccountExportData): string {
+  const formatted = JSON.stringify(data, null, 2);
+  return `<!doctype html><html><head><meta charset="utf-8"><title>ResearchLens account export</title><style>
+    body{font:11pt/1.5 Arial,sans-serif;color:#18222b;margin:32px}h1{font-size:22pt;margin-bottom:4px}p{color:#526273}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:9pt/1.45 Consolas,monospace;border:1px solid #d7e0e8;padding:16px;background:#f6f8fa} @media print{body{margin:16mm}pre{border:0;background:white;padding:0}}
+  </style></head><body><h1>ResearchLens account export</h1><p>Exported ${escapeHtml(new Date(data.exportedAt).toLocaleString())}. This document contains account and workspace records in readable form.</p><pre>${escapeHtml(formatted)}</pre></body></html>`;
+}
 
 export default function AccountSettingsCenter(props: Props) {
   const [active, setActive] = useState<SectionId>('personal');
@@ -116,6 +137,13 @@ export default function AccountSettingsCenter(props: Props) {
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordMessage, setPasswordMessage] = useState('');
   const [passwordError, setPasswordError] = useState('');
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const [exporting, setExporting] = useState<'pdf' | 'word' | null>(null);
+  const [exportError, setExportError] = useState('');
 
   const passwordRules = useMemo(
     () => ({
@@ -130,6 +158,90 @@ export default function AccountSettingsCenter(props: Props) {
   const strength = Object.values(passwordRules).slice(0, 3).filter(Boolean).length;
   const activeSection = sections.find((section) => section.id === active)!;
   const initials = props.name.trim().slice(0, 1).toUpperCase() || 'R';
+
+  useEffect(() => {
+    if (!deleteDialogOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !deleteBusy) {
+        setDeleteDialogOpen(false);
+        setDeletePassword('');
+        setDeleteConfirmation('');
+        setDeleteError('');
+      }
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [deleteDialogOpen, deleteBusy]);
+
+  const exportAccount = async (format: 'pdf' | 'word') => {
+    setExportError('');
+    let printWindow: Window | null = null;
+    if (format === 'pdf') {
+      printWindow = window.open('', '_blank');
+      if (!printWindow) {
+        setExportError('Allow pop-ups for ResearchLens to create the PDF export.');
+        return;
+      }
+      printWindow.document.write('<title>Preparing PDF…</title><p style="font:16px Arial;padding:24px">Preparing your account export…</p>');
+      printWindow.document.close();
+    }
+    setExporting(format);
+    try {
+      const data = await props.onExportAccount();
+      const html = exportHtml(data);
+      if (format === 'pdf' && printWindow) {
+        printWindow.onload = () => window.setTimeout(() => printWindow?.print(), 250);
+        printWindow.document.open();
+        printWindow.document.write(html);
+        printWindow.document.close();
+      } else {
+        const blob = new Blob([`\ufeff${html}`], { type: 'application/msword;charset=utf-8' });
+        const href = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = href;
+        link.download = `researchlens-account-export-${new Date().toISOString().slice(0, 10)}.doc`;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+      }
+    } catch (error) {
+      printWindow?.close();
+      setExportError(error instanceof Error ? error.message : 'Account export could not be created.');
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const submitAccountDeletion = async (event: FormEvent) => {
+    event.preventDefault();
+    setDeleteError('');
+    if (!deletePassword) {
+      setDeleteError('Enter your account password to continue.');
+      return;
+    }
+    if (deleteConfirmation !== 'DELETE') {
+      setDeleteError('Type DELETE exactly to confirm permanent account removal.');
+      return;
+    }
+    setDeleteBusy(true);
+    try {
+      await props.onDeleteAccount(deletePassword);
+      setDeleteDialogOpen(false);
+      props.onSignOut();
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : 'The account could not be deleted.');
+      setDeleteBusy(false);
+    }
+  };
+
+  const closeDeleteDialog = () => {
+    if (deleteBusy) return;
+    setDeleteDialogOpen(false);
+    setDeletePassword('');
+    setDeleteConfirmation('');
+    setDeleteError('');
+  };
 
   const savePassword = async (event: FormEvent) => {
     event.preventDefault();
@@ -558,11 +670,36 @@ export default function AccountSettingsCenter(props: Props) {
                   <div className="account-center-honest-state">
                     <Download size={17} />
                     <p>
-                      Data export, profile-visibility controls, and account deletion
-                      requests are not currently available. No un-enforced privacy
-                      toggles are shown here.
+                      Export a readable copy of your account and all workspace records
+                      before deleting your account. Original uploaded PDF files are
+                      represented by their saved metadata and extracted text; the
+                      binary attachments are not embedded in these document exports.
                     </p>
                   </div>
+                  <div className="account-center-export-actions">
+                    <button type="button" className="account-center-button secondary" onClick={() => void exportAccount('pdf')} disabled={!!exporting}>
+                      <Download size={15} /> {exporting === 'pdf' ? 'Preparing PDF…' : 'Export PDF'}
+                    </button>
+                    <button type="button" className="account-center-button secondary" onClick={() => void exportAccount('word')} disabled={!!exporting}>
+                      <Download size={15} /> {exporting === 'word' ? 'Preparing Word file…' : 'Export Word'}
+                    </button>
+                  </div>
+                  {exportError && <p className="account-center-feedback error" role="alert">{exportError}</p>}
+                  <section className="account-center-danger-card account-center-account-danger" aria-labelledby="account-delete-title">
+                    <div className="account-center-danger-head">
+                      <span className="account-center-danger-orb" aria-hidden="true"><AlertTriangle size={18} /></span>
+                      <div>
+                        <span className="account-center-danger-kicker">PERMANENT ACTION</span>
+                        <h2 id="account-delete-title">Delete my account</h2>
+                      </div>
+                    </div>
+                    <p>Delete your sign-in and all workspaces, projects, saved papers, uploaded paper text, analyses, reports, notes, and profile data. Export a copy first if you need to keep it.</p>
+                    <div className="account-center-danger-actions">
+                      <button type="button" className="account-center-button danger" onClick={() => { setDeletePassword(''); setDeleteConfirmation(''); setDeleteError(''); setDeleteDialogOpen(true); }}>
+                        <Trash2 size={14} /> Delete my account
+                      </button>
+                    </div>
+                  </section>
                 </div>
               )}
 
@@ -692,7 +829,7 @@ export default function AccountSettingsCenter(props: Props) {
               )}
             </div>
 
-            {props.onDeleteWorkspace && (
+            {props.onDeleteWorkspace && active === 'security' && (
               <section
                 className="account-center-danger-card"
                 aria-labelledby="account-danger-title"
@@ -734,6 +871,34 @@ export default function AccountSettingsCenter(props: Props) {
           </div>
         </div>
       </div>
+      {deleteDialogOpen && (
+        <div className="account-delete-overlay" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) closeDeleteDialog();
+        }}>
+          <section className="account-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="account-delete-dialog-title" aria-describedby="account-delete-dialog-copy">
+            <div className="account-delete-dialog-icon"><AlertTriangle size={22} /></div>
+            <span className="account-center-danger-kicker">THIS CANNOT BE UNDONE</span>
+            <h2 id="account-delete-dialog-title">Delete your ResearchLens account?</h2>
+            <p id="account-delete-dialog-copy">This permanently removes your account and every workspace and research record associated with it. Export your workspace data as PDF or Word before continuing.</p>
+            <div className="account-delete-export-actions">
+              <button type="button" className="account-center-button secondary" onClick={() => void exportAccount('pdf')} disabled={!!exporting || deleteBusy}><Download size={15} />{exporting === 'pdf' ? 'Preparing…' : 'Export PDF'}</button>
+              <button type="button" className="account-center-button secondary" onClick={() => void exportAccount('word')} disabled={!!exporting || deleteBusy}><Download size={15} />{exporting === 'word' ? 'Preparing…' : 'Export Word'}</button>
+            </div>
+            {exportError && <p className="account-center-feedback error" role="alert">{exportError}</p>}
+            <form className="account-delete-form" onSubmit={(event) => void submitAccountDeletion(event)}>
+              <label>Current account password<input type="password" autoComplete="current-password" autoFocus value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} required disabled={deleteBusy} /></label>
+              <label>Type <strong>DELETE</strong> to confirm<input type="text" autoComplete="off" value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} required disabled={deleteBusy} /></label>
+              {deleteError && <p className="account-center-feedback error" role="alert">{deleteError}</p>}
+              <div className="account-delete-dialog-actions">
+                <button type="button" className="account-center-button secondary" onClick={closeDeleteDialog} disabled={deleteBusy}>Cancel</button>
+                <button type="submit" className="account-center-button danger" disabled={deleteBusy || !!exporting || deleteConfirmation !== 'DELETE' || !deletePassword}>
+                  <Trash2 size={14} /> {deleteBusy ? 'Deleting account…' : 'Permanently delete account'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </section>
   );
 }
