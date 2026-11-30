@@ -10,6 +10,8 @@ import './styles/literature-library.css';
 // @ts-ignore CSS side-effect imports are handled by the bundler.
 import './styles/topbar-glass.css';
 const PublicLandingPage = React.lazy(() => import('./components/landing/PublicLandingPage'));
+const PrivacyPolicyPage = React.lazy(() => import('./components/landing/PrivacyPolicyPage'));
+const TermsOfServicePage = React.lazy(() => import('./components/landing/TermsOfServicePage'));
 import PaperAnalysisResult from './components/PaperAnalysisResult';
 import AiResearchWorkbench from './components/AiResearchWorkbench';
 import LiteratureMap from './components/LiteratureMap';
@@ -106,10 +108,12 @@ function AvatarCropDialog({file,onCancel,onApply}:{file:File;onCancel:()=>void;o
  return <div className="avatar-crop-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)onCancel()}}><section className="avatar-crop-dialog" role="dialog" aria-modal="true" aria-labelledby="avatar-crop-title"><div className="section-kicker">PROFILE PHOTO</div><h2 id="avatar-crop-title">Crop your picture</h2><p>Drag to position your photo, then adjust the zoom to fit.</p><div className="avatar-crop-frame">{!ready&&<span>Preparing image…</span>}<canvas ref={canvasRef} width={512} height={512} aria-label="Square cropped profile photo preview" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={()=>{dragRef.current=null}} onPointerCancel={()=>{dragRef.current=null}}/></div><label className="avatar-crop-zoom">Zoom<input type="range" min="1" max="3" step="0.01" value={zoom} onChange={event=>setZoom(Number(event.target.value))}/><span>{Math.round(zoom*100)}%</span></label>{cropError&&<div className="alert" role="alert">{cropError}</div>}<div className="avatar-crop-actions"><button className="button secondary" onClick={onCancel} disabled={saving}>Cancel</button><button className="button primary" onClick={apply} disabled={!ready||saving}>{saving?'Preparing…':'Use this picture'}</button></div></section></div>
 }
 
-function resolveInitialUnauthView():'landing'|'login'|'register'|'forgot'|'reset'{
+function resolveInitialUnauthView():'landing'|'login'|'register'|'forgot'|'reset'|'privacy'|'terms'{
  const params=new URLSearchParams(window.location.search);
  if(params.get('resetToken'))return 'reset';
  const path=window.location.pathname.toLowerCase();
+ if(path==='/privacy'||path==='/privacy-policy')return 'privacy';
+ if(path==='/terms'||path==='/terms-of-service')return 'terms';
  if(path==='/login'||path==='/signin')return 'login';
  if(path==='/register'||path==='/signup')return 'register';
  if(path==='/forgot'||path==='/forgot-password')return 'forgot';
@@ -118,23 +122,37 @@ function resolveInitialUnauthView():'landing'|'login'|'register'|'forgot'|'reset
 
 export default function App(){
  const [auth,setAuth]=useState<AuthState|null>(()=>{try{return JSON.parse(localStorage.getItem('researchlens-auth')||'null')}catch{return null}});
- const [unauthView,setUnauthView]=useState<'landing'|'login'|'register'|'forgot'|'reset'>(resolveInitialUnauthView);
+ const [unauthView,setUnauthView]=useState<'landing'|'login'|'register'|'forgot'|'reset'|'privacy'|'terms'>(resolveInitialUnauthView);
  useEffect(()=>{
   const onPopState=()=>{setUnauthView(resolveInitialUnauthView())};
   window.addEventListener('popstate',onPopState);
   return()=>window.removeEventListener('popstate',onPopState);
  },[]);
- const navigateUnauth=(view:'landing'|'login'|'register')=>{
+ const navigateUnauth=(view:'landing'|'login'|'register'|'privacy'|'terms')=>{
   setUnauthView(view);
-  const nextPath=view==='landing'?'/':view==='login'?'/login':'/register';
+  const nextPath=view==='landing'?'/':view==='login'?'/login':view==='privacy'?'/privacy':view==='terms'?'/terms':'/register';
   if(window.location.pathname!==nextPath)window.history.pushState(null,'',nextPath);
   window.scrollTo({top:0,behavior:'auto'});
  };
  if(!auth){
+  if(unauthView==='privacy'){
+   return(
+    <Suspense fallback={<div className="auth-shell" style={{color:'#9AA8BC'}}>Loading Privacy Policy…</div>}>
+     <PrivacyPolicyPage onBack={()=>navigateUnauth('landing')}/>
+    </Suspense>
+   );
+  }
+  if(unauthView==='terms'){
+   return(
+    <Suspense fallback={<div className="auth-shell" style={{color:'#9AA8BC'}}>Loading Terms of Service…</div>}>
+     <TermsOfServicePage onBack={()=>navigateUnauth('landing')}/>
+    </Suspense>
+   );
+  }
   if(unauthView==='landing'){
    return(
     <Suspense fallback={<div className="auth-shell" style={{color:'#9AA8BC'}}>Loading ResearchLens…</div>}>
-     <PublicLandingPage onSignIn={()=>navigateUnauth('login')} onGetStarted={()=>navigateUnauth('register')}/>
+     <PublicLandingPage onSignIn={()=>navigateUnauth('login')} onGetStarted={()=>navigateUnauth('register')} onPrivacyPolicy={()=>navigateUnauth('privacy')} onTermsOfService={()=>navigateUnauth('terms')}/>
     </Suspense>
    );
   }

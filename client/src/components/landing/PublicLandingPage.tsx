@@ -17,9 +17,11 @@ import './landing.css';
 interface PublicLandingPageProps {
   onSignIn: () => void;
   onGetStarted: () => void;
+  onPrivacyPolicy: () => void;
+  onTermsOfService: () => void;
 }
 
-export default function PublicLandingPage({ onSignIn, onGetStarted }: PublicLandingPageProps) {
+export default function PublicLandingPage({ onSignIn, onGetStarted, onPrivacyPolicy, onTermsOfService }: PublicLandingPageProps) {
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -60,7 +62,7 @@ export default function PublicLandingPage({ onSignIn, onGetStarted }: PublicLand
         <TechnologyArchitecture />
         <FinalCTA onGetStarted={onGetStarted} />
       </main>
-      <Footer onSignIn={onSignIn} onCreateAccount={onGetStarted} />
+      <Footer onSignIn={onSignIn} onCreateAccount={onGetStarted} onPrivacyPolicy={onPrivacyPolicy} onTermsOfService={onTermsOfService} />
     </div>
   );
 }
