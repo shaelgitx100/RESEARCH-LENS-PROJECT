@@ -13,10 +13,10 @@ export default function Footer({ onSignIn, onCreateAccount }: FooterProps) {
       <div className="rl-container">
         <div className="rl-footer-grid">
           <div className="rl-footer-col">
-            <a href="#top" className="rl-brand">
+            <a href="#top" className="rl-brand rl-brand-animated">
               <ResearchLensMark size={24} />
-              <span>
-                Research<span className="rl-brand-accent">Lens</span>
+              <span className="rl-brand-wordmark">
+                research<span className="rl-brand-accent">lens</span>
               </span>
             </a>
             <p className="rl-lead" style={{ fontSize: '0.88rem', maxWidth: 320 }}>

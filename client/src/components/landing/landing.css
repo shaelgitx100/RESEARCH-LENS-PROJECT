@@ -219,17 +219,117 @@
 .rl-brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   text-decoration: none;
   color: var(--rl-text);
   font-family: var(--rl-font-display);
   font-weight: 700;
-  font-size: 1.15rem;
-  letter-spacing: -0.02em;
+  font-size: 1.32rem;
+  letter-spacing: -0.03em;
 }
 
 .rl-brand-accent {
-  color: var(--rl-accent);
+  color: #83d5eb;
+}
+
+.rl-brand-mark {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 3px;
+  transform: rotate(-7deg);
+  flex-shrink: 0;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rl-brand-sq {
+  border-radius: 3px;
+  border: 1.7px solid #83d5eb;
+  background: transparent;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), background-color 220ms ease;
+}
+
+.rl-brand-sq.rl-sq-2 {
+  background: #8fc9eb;
+  border-color: #8fc9eb;
+}
+
+.rl-brand-sq.rl-sq-3 {
+  border-color: rgba(131, 213, 235, 0.45);
+}
+
+.rl-brand-wordmark {
+  display: inline-block;
+  line-height: 1;
+}
+
+.rl-brand-animated .rl-brand-mark {
+  animation: rlLogoMarkIn 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rl-brand-animated .rl-sq-1 {
+  animation: rlSquarePop 420ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
+}
+
+.rl-brand-animated .rl-sq-2 {
+  animation: rlSquarePop 420ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
+}
+
+.rl-brand-animated .rl-sq-3 {
+  animation: rlSquarePop 420ms cubic-bezier(0.22, 1, 0.36, 1) 170ms both;
+}
+
+.rl-brand-animated .rl-sq-4 {
+  animation: rlSquarePop 420ms cubic-bezier(0.22, 1, 0.36, 1) 230ms both;
+}
+
+.rl-brand-animated .rl-brand-wordmark {
+  animation: rlLogoTextReveal 680ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
+}
+
+.rl-brand-animated:hover .rl-brand-mark {
+  transform: rotate(0deg) scale(1.05);
+}
+
+.rl-brand-animated:hover .rl-sq-2 {
+  box-shadow: 0 0 12px rgba(143, 201, 235, 0.55);
+}
+
+@keyframes rlLogoMarkIn {
+  from {
+    opacity: 0;
+    transform: rotate(-18deg) scale(0.76);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-7deg) scale(1);
+  }
+}
+
+@keyframes rlSquarePop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes rlLogoTextReveal {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+    transform: translateX(-8px);
+    letter-spacing: 0.04em;
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    transform: translateX(0);
+    letter-spacing: -0.03em;
+  }
 }
 
 .rl-nav-links {
@@ -700,11 +800,17 @@
     transform: none;
     transition: none;
   }
-  .rl-node-pulse {
+  .rl-node-pulse,
+  .rl-brand-animated .rl-brand-mark,
+  .rl-brand-animated .rl-brand-sq,
+  .rl-brand-animated .rl-brand-wordmark {
     animation: none;
+    clip-path: none;
   }
   .rl-btn,
-  .rl-card {
+  .rl-card,
+  .rl-brand-mark,
+  .rl-brand-sq {
     transition: none;
   }
 }

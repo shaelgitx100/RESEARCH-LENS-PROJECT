@@ -14,14 +14,18 @@ const navItems = [
   { label: 'About', href: '#responsible-ai' },
 ];
 
-export function ResearchLensMark({ size = 26 }: { size?: number }) {
+export function ResearchLensMark({ size = 28 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-      <rect x="2" y="2" width="28" height="28" rx="7" stroke="#668BFF" strokeWidth="1.6" strokeOpacity="0.45" />
-      <circle cx="15" cy="15" r="7.5" stroke="#A9B8FF" strokeWidth="1.8" />
-      <circle cx="15" cy="15" r="2.8" fill="#35C6BD" />
-      <path d="M20.5 20.5L26 26" stroke="#668BFF" strokeWidth="2.1" strokeLinecap="round" />
-    </svg>
+    <span
+      className="rl-brand-mark"
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    >
+      <span className="rl-brand-sq rl-sq-1" />
+      <span className="rl-brand-sq rl-sq-2" />
+      <span className="rl-brand-sq rl-sq-3" />
+      <span className="rl-brand-sq rl-sq-4" />
+    </span>
   );
 }
 
@@ -45,10 +49,10 @@ export default function Navbar({ onSignIn, onGetStarted }: NavbarProps) {
   return (
     <header className={`rl-nav${scrolled ? ' is-scrolled' : ''}`}>
       <div className="rl-container rl-nav-inner">
-        <a href="#top" className="rl-brand" aria-label="ResearchLens home">
-          <ResearchLensMark />
-          <span>
-            Research<span className="rl-brand-accent">Lens</span>
+        <a href="#top" className="rl-brand rl-brand-animated" aria-label="ResearchLens home">
+          <ResearchLensMark size={28} />
+          <span className="rl-brand-wordmark">
+            research<span className="rl-brand-accent">lens</span>
           </span>
         </a>
 
