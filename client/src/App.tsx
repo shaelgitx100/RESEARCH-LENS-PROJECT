@@ -1,4 +1,4 @@
-import React, {useContext, useEffect, useMemo, useRef, useState} from 'react';
+import React, {Suspense, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {AreaChart,Area,ResponsiveContainer,XAxis,YAxis,Tooltip,CartesianGrid} from 'recharts';
 import {Activity,ArrowDownLeft,ArrowRight,ArrowUpRight,BarChart3,Bell,BookOpen,Bookmark,Check,ChevronDown,ChevronRight,ChevronsUpDown,CircleHelp,Clock3,Compass,CreditCard,Download,Eye,EyeOff,FileBarChart2,FileSearch,FileText,Filter,FlaskConical,FolderKanban,GitBranch,Globe,Headphones,LayoutDashboard,Library,Lightbulb,Link2,ListFilter,LogOut,Menu,MoreHorizontal,Network,Palette,Plus,Search,Settings,SlidersHorizontal,Sparkles,Sun,Moon,Target,TrendingUp,Trash2,Upload,UserRound,X,type LucideIcon} from 'lucide-react';
 // @ts-ignore CSS side-effect imports are handled by the bundler.
@@ -9,6 +9,7 @@ import './styles/dashboard.css';
 import './styles/literature-library.css';
 // @ts-ignore CSS side-effect imports are handled by the bundler.
 import './styles/topbar-glass.css';
+const PublicLandingPage = React.lazy(() => import('./components/landing/PublicLandingPage'));
 import PaperAnalysisResult from './components/PaperAnalysisResult';
 import AiResearchWorkbench from './components/AiResearchWorkbench';
 import LiteratureMap from './components/LiteratureMap';
@@ -52,9 +53,10 @@ function Logo({onClick,compact=false}:{onClick?:()=>void;compact?:boolean}){cons
 type AuthUser={id:string;name:string;email:string;role?:string;institution?:string;bio?:string;preferences?:{theme?:string;notifications?:Record<string,boolean>;research?:{minPapersForGaps?:number;citationStyle?:string}};hasAvatar?:boolean};
 type AuthState={token:string;user:AuthUser};
 type ReleaseNotification={id:string;paper:RecentPaper;createdAt:string;read:boolean};
-function AuthScreen({onAuth}:{onAuth:(value:AuthState)=>void}){
+function AuthScreen({initialMode='login',onAuth,onBackToLanding}:{initialMode?:'login'|'register'|'forgot'|'reset';onAuth:(value:AuthState)=>void;onBackToLanding?:()=>void}){
  const resetParams=new URLSearchParams(window.location.search),resetToken=resetParams.get('resetToken')||'';
- const [mode,setMode]=useState<'login'|'register'|'forgot'|'reset'>(resetToken?'reset':'login'),[name,setName]=useState(''),[email,setEmail]=useState(resetParams.get('resetEmail')||''),[resetCode,setResetCode]=useState(''),[password,setPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState(''),[showPassword,setShowPassword]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
+ const [mode,setMode]=useState<'login'|'register'|'forgot'|'reset'>(resetToken?'reset':initialMode),[name,setName]=useState(''),[email,setEmail]=useState(resetParams.get('resetEmail')||''),[resetCode,setResetCode]=useState(''),[password,setPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState(''),[showPassword,setShowPassword]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
+ useEffect(()=>{if(!resetToken)setMode(initialMode);},[initialMode,resetToken]);
  const passwordRules=useMemo(()=>({
   length:password.length>=10,
   letter:/[A-Za-z]/.test(password),
@@ -76,7 +78,7 @@ function AuthScreen({onAuth}:{onAuth:(value:AuthState)=>void}){
    [passwordRules.mixedCase,'Mix uppercase and lowercase (recommended)'],
    [passwordRules.symbol,'Include a symbol (recommended)'],
   ].map(([valid,label])=><li key={String(label)} className={valid?'valid':''}><Check size={13} aria-hidden="true"/>{label}</li>)}</ul>
- </div>}{(mode==='register'||mode==='reset')&&<label className="form-label">Confirm password<span style={{position:'relative',display:'block'}}><input required type={showPassword?'text':'password'} autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter your password again" style={{paddingRight:44}}/><button type="button" aria-label={showPassword?'Hide password':'Show password'} aria-pressed={showPassword} onClick={()=>setShowPassword(value=>!value)} style={{position:'absolute',right:10,top:'50%',transform:'translateY(-50%)',display:'inline-flex',alignItems:'center',justifyContent:'center',padding:4,color:'var(--muted)',background:'transparent',border:0,cursor:'pointer'}}>{showPassword?<EyeOff size={17}/>:<Eye size={17}/>}</button></span>{confirmPassword&&password!==confirmPassword&&<small className="signup-password-mismatch" role="status">Passwords do not match.</small>}</label>}{error&&<div className="alert" role="alert">{error}</div>}{message&&<div className="notice">{message}</div>}<button className="button primary auth-submit" disabled={busy}>{busy?'Working...':mode==='login'?'Sign in':mode==='register'?'Create account':mode==='forgot'?'Send verification code':'Reset password'} <ArrowRight size={15}/></button></form>{mode==='reset'&&!resetToken&&<button type="button" className="auth-switch" disabled={busy} onClick={()=>void resendResetCode()}>Resend verification code</button>}{mode==='login'&&<button className="auth-switch" onClick={()=>{setMode('forgot');setError('')}}>Forgot password?</button>}{mode!=='login'&&<button className="auth-switch" onClick={()=>{setMode('login');setError('');setMessage('')}}>Back to sign in</button>}{mode==='login'&&<button className="auth-switch" onClick={()=>{setMode('register');setError('')}}>Need an account? Create one</button>}</div></div>
+ </div>}{(mode==='register'||mode==='reset')&&<label className="form-label">Confirm password<span style={{position:'relative',display:'block'}}><input required type={showPassword?'text':'password'} autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter your password again" style={{paddingRight:44}}/><button type="button" aria-label={showPassword?'Hide password':'Show password'} aria-pressed={showPassword} onClick={()=>setShowPassword(value=>!value)} style={{position:'absolute',right:10,top:'50%',transform:'translateY(-50%)',display:'inline-flex',alignItems:'center',justifyContent:'center',padding:4,color:'var(--muted)',background:'transparent',border:0,cursor:'pointer'}}>{showPassword?<EyeOff size={17}/>:<Eye size={17}/>}</button></span>{confirmPassword&&password!==confirmPassword&&<small className="signup-password-mismatch" role="status">Passwords do not match.</small>}</label>}{error&&<div className="alert" role="alert">{error}</div>}{message&&<div className="notice">{message}</div>}<button className="button primary auth-submit" disabled={busy}>{busy?'Working...':mode==='login'?'Sign in':mode==='register'?'Create account':mode==='forgot'?'Send verification code':'Reset password'} <ArrowRight size={15}/></button></form>{mode==='reset'&&!resetToken&&<button type="button" className="auth-switch" disabled={busy} onClick={()=>void resendResetCode()}>Resend verification code</button>}{mode==='login'&&<button className="auth-switch" onClick={()=>{setMode('forgot');setError('')}}>Forgot password?</button>}{mode!=='login'&&<button className="auth-switch" onClick={()=>{setMode('login');setError('');setMessage('')}}>Back to sign in</button>}{mode==='login'&&<button className="auth-switch" onClick={()=>{setMode('register');setError('')}}>Need an account? Create one</button>}{onBackToLanding&&<button type="button" className="auth-switch" onClick={onBackToLanding}>← Back to ResearchLens</button>}</div></div>
 }
 function observeScrollReveal(targets:HTMLElement[]){
  if(typeof IntersectionObserver==='undefined'){
@@ -104,10 +106,41 @@ function AvatarCropDialog({file,onCancel,onApply}:{file:File;onCancel:()=>void;o
  return <div className="avatar-crop-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)onCancel()}}><section className="avatar-crop-dialog" role="dialog" aria-modal="true" aria-labelledby="avatar-crop-title"><div className="section-kicker">PROFILE PHOTO</div><h2 id="avatar-crop-title">Crop your picture</h2><p>Drag to position your photo, then adjust the zoom to fit.</p><div className="avatar-crop-frame">{!ready&&<span>Preparing image…</span>}<canvas ref={canvasRef} width={512} height={512} aria-label="Square cropped profile photo preview" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={()=>{dragRef.current=null}} onPointerCancel={()=>{dragRef.current=null}}/></div><label className="avatar-crop-zoom">Zoom<input type="range" min="1" max="3" step="0.01" value={zoom} onChange={event=>setZoom(Number(event.target.value))}/><span>{Math.round(zoom*100)}%</span></label>{cropError&&<div className="alert" role="alert">{cropError}</div>}<div className="avatar-crop-actions"><button className="button secondary" onClick={onCancel} disabled={saving}>Cancel</button><button className="button primary" onClick={apply} disabled={!ready||saving}>{saving?'Preparing…':'Use this picture'}</button></div></section></div>
 }
 
+function resolveInitialUnauthView():'landing'|'login'|'register'|'forgot'|'reset'{
+ const params=new URLSearchParams(window.location.search);
+ if(params.get('resetToken'))return 'reset';
+ const path=window.location.pathname.toLowerCase();
+ if(path==='/login'||path==='/signin')return 'login';
+ if(path==='/register'||path==='/signup')return 'register';
+ if(path==='/forgot'||path==='/forgot-password')return 'forgot';
+ return 'landing';
+}
+
 export default function App(){
  const [auth,setAuth]=useState<AuthState|null>(()=>{try{return JSON.parse(localStorage.getItem('researchlens-auth')||'null')}catch{return null}});
- if(!auth)return <AuthScreen onAuth={setAuth}/>;
- return <Workspace auth={auth} onAuth={setAuth} onLogout={()=>{localStorage.removeItem('researchlens-auth');setAuth(null)}}/>;
+ const [unauthView,setUnauthView]=useState<'landing'|'login'|'register'|'forgot'|'reset'>(resolveInitialUnauthView);
+ useEffect(()=>{
+  const onPopState=()=>{setUnauthView(resolveInitialUnauthView())};
+  window.addEventListener('popstate',onPopState);
+  return()=>window.removeEventListener('popstate',onPopState);
+ },[]);
+ const navigateUnauth=(view:'landing'|'login'|'register')=>{
+  setUnauthView(view);
+  const nextPath=view==='landing'?'/':view==='login'?'/login':'/register';
+  if(window.location.pathname!==nextPath)window.history.pushState(null,'',nextPath);
+  window.scrollTo({top:0,behavior:'auto'});
+ };
+ if(!auth){
+  if(unauthView==='landing'){
+   return(
+    <Suspense fallback={<div className="auth-shell" style={{color:'#9AA8BC'}}>Loading ResearchLens…</div>}>
+     <PublicLandingPage onSignIn={()=>navigateUnauth('login')} onGetStarted={()=>navigateUnauth('register')}/>
+    </Suspense>
+   );
+  }
+  return <AuthScreen initialMode={unauthView} onAuth={(next)=>{setAuth(next);if(window.location.pathname!=='/')window.history.replaceState(null,'','/')}} onBackToLanding={()=>navigateUnauth('landing')}/>;
+ }
+ return <Workspace auth={auth} onAuth={setAuth} onLogout={()=>{localStorage.removeItem('researchlens-auth');setAuth(null);navigateUnauth('landing')}}/>;
 }
 function Workspace({auth,onAuth,onLogout}:{auth:AuthState;onAuth:(value:AuthState)=>void;onLogout:()=>void}){
  const hostname=window.location.hostname.toLowerCase();
