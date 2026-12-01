@@ -1,3 +1,6 @@
+import { useState, type CSSProperties } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+
 const modules = [
   {
     id: '01',
@@ -100,6 +103,11 @@ const matrixSample = [
 ];
 
 export default function PlatformOverview() {
+  const [activeIndex, setActiveIndex] = useState(1);
+
+  const prev = () => setActiveIndex((i) => (i - 1 + modules.length) % modules.length);
+  const next = () => setActiveIndex((i) => (i + 1) % modules.length);
+
   return (
     <section id="platform" className="rl-section">
       <div className="rl-container rl-reveal">
@@ -111,27 +119,87 @@ export default function PlatformOverview() {
           <h2 className="rl-h2">One Platform. An Entire Research Intelligence Workflow.</h2>
           <p className="rl-lead">
             Six connected modules designed to answer what has been researched, how it was conducted, what was found,
-            and what remains open for investigation.
+            and what remains open for investigation. Click any fanned card to bring it forward and reveal its
+            capabilities.
           </p>
         </div>
 
-        <div className="rl-grid-3">
-          {modules.map((mod) => (
-            <article className="rl-card" key={mod.id}>
-              <span className="rl-num">MODULE {mod.id}</span>
-              <h3 className="rl-h3">{mod.title}</h3>
-              <p className="rl-lead" style={{ fontSize: '0.92rem' }}>
-                {mod.summary}
-              </p>
-              <ul style={{ margin: '4px 0 0', paddingLeft: 18, color: 'var(--rl-text-muted)', fontSize: '0.86rem' }}>
-                {mod.items.map((item) => (
-                  <li key={item} style={{ marginBottom: 4 }}>
-                    {item}
-                  </li>
-                ))}
-              </ul>
-            </article>
-          ))}
+        <div
+          className="rl-fan-stage"
+          role="region"
+          aria-label="ResearchLens six-module fan carousel"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft') prev();
+            if (e.key === 'ArrowRight') next();
+          }}
+        >
+          <div className="rl-fan-deck">
+            {modules.map((mod, idx) => {
+              let offset = idx - activeIndex;
+              if (offset > modules.length / 2) offset -= modules.length;
+              if (offset < -modules.length / 2) offset += modules.length;
+
+              const absOffset = Math.abs(offset);
+              const isActive = offset === 0;
+              const style = {
+                '--fan-offset': offset,
+                '--fan-abs': absOffset,
+                zIndex: 20 - absOffset,
+              } as CSSProperties;
+
+              return (
+                <button
+                  key={mod.id}
+                  type="button"
+                  className={`rl-fan-card${isActive ? ' is-active' : ''}`}
+                  style={style}
+                  aria-pressed={isActive}
+                  onClick={() => setActiveIndex(idx)}
+                >
+                  <div className="rl-fan-card-head">
+                    <span className="rl-num">MODULE {mod.id}</span>
+                    {!isActive && <span className="rl-fan-tap">Click to reveal</span>}
+                  </div>
+                  <h3 className="rl-h3">{mod.title}</h3>
+                  <p className="rl-lead" style={{ fontSize: '0.9rem' }}>
+                    {mod.summary}
+                  </p>
+                  <div className={`rl-fan-reveal${isActive ? ' is-open' : ''}`}>
+                    <ul>
+                      {mod.items.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="rl-fan-controls">
+            <button type="button" className="rl-btn rl-btn-secondary" onClick={prev} aria-label="Previous module">
+              <ChevronLeft size={16} /> Prev
+            </button>
+
+            <div className="rl-fan-dots" role="tablist" aria-label="Select module">
+              {modules.map((mod, idx) => (
+                <button
+                  key={mod.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={idx === activeIndex}
+                  className={`rl-fan-dot${idx === activeIndex ? ' is-active' : ''}`}
+                  onClick={() => setActiveIndex(idx)}
+                >
+                  {mod.id}
+                </button>
+              ))}
+            </div>
+
+            <button type="button" className="rl-btn rl-btn-secondary" onClick={next} aria-label="Next module">
+              Next <ChevronRight size={16} />
+            </button>
+          </div>
         </div>
 
         <div className="rl-matrix-wrap">
