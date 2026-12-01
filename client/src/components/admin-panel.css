@@ -1,0 +1,390 @@
+.adm-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 52% 48%, rgba(0, 229, 255, 0.12), transparent 48%),
+    radial-gradient(ellipse 80% 50% at 15% 10%, rgba(16, 185, 129, 0.08), transparent 60%),
+    #030a10;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72), inset 0 0 48px rgba(0, 229, 255, 0.04);
+  overflow: hidden;
+  color: #dff6ff;
+}
+
+.adm-grid-bg {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(56, 189, 248, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.045) 1px, transparent 1px);
+  background-size: 24px 24px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.adm-scanline {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 3px,
+    rgba(0, 229, 255, 0.018) 4px
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+.adm-shell > *:not(.adm-grid-bg):not(.adm-scanline) {
+  position: relative;
+  z-index: 1;
+}
+
+/* HUD Top Telemetry Bar */
+.adm-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: rgba(5, 14, 22, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.adm-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.adm-badge-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 255, 157, 0.12);
+  border: 1px solid rgba(0, 255, 157, 0.45);
+  color: #00ff9d;
+  box-shadow: 0 0 16px rgba(0, 255, 157, 0.24);
+}
+
+.adm-kicker {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #38bdf8;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.adm-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #00ff9d;
+  box-shadow: 0 0 10px #00ff9d;
+  animation: admPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes admPulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+/* Main Video-Matched HUD Bento Matrix */
+.adm-hud-matrix {
+  display: grid;
+  grid-template-columns: 1.05fr 1.25fr 0.95fr;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.adm-hud-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.adm-panel {
+  position: relative;
+  background: rgba(5, 14, 22, 0.84);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.adm-panel::before,
+.adm-panel::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: #38bdf8;
+  border-style: solid;
+  pointer-events: none;
+}
+
+.adm-panel::before {
+  top: -1px;
+  left: -1px;
+  border-width: 2px 0 0 2px;
+}
+
+.adm-panel::after {
+  bottom: -1px;
+  right: -1px;
+  border-width: 0 2px 2px 0;
+}
+
+/* Top-Left Waveform SVG */
+.adm-wave-path {
+  stroke: #38bdf8;
+  stroke-width: 1.5;
+  fill: none;
+  opacity: 0.75;
+}
+
+.adm-wave-glow {
+  stroke: #00ff9d;
+  stroke-width: 2;
+  fill: none;
+  stroke-dasharray: 90 220;
+  animation: admWaveFlow 3.2s linear infinite;
+}
+
+@keyframes admWaveFlow {
+  from { stroke-dashoffset: 310; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* Big HUD Numbers */
+.adm-big-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.adm-big-num {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 1.85rem;
+  font-weight: 700;
+  color: #e0f7ff;
+  line-height: 1;
+}
+
+.adm-big-label {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 10px;
+  color: #7dd3fc;
+  margin-top: 4px;
+  text-transform: uppercase;
+}
+
+/* Radar Sweeps */
+.adm-radar-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.adm-radar-box {
+  position: relative;
+  height: 142px;
+  border-radius: 8px;
+  background: rgba(3, 10, 16, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.adm-radar-sweep {
+  transform-origin: center;
+  animation: admSpinSlow 4.5s linear infinite;
+}
+
+/* Center Segmented HUD Ring + Particle Core */
+.adm-center-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 14px;
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 50% 48%, rgba(0, 255, 157, 0.14), rgba(4, 11, 18, 0.94) 64%);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  min-height: 450px;
+}
+
+.adm-hud-ring-wrap {
+  position: relative;
+  width: 290px;
+  height: 290px;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.adm-hud-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.adm-seg-outer {
+  transform-origin: 145px 145px;
+  animation: admSpinSlow 24s linear infinite;
+}
+
+.adm-seg-inner {
+  transform-origin: 145px 145px;
+  animation: admSpinReverse 15s linear infinite;
+}
+
+.adm-particle-canvas {
+  position: relative;
+  z-index: 3;
+  width: 210px;
+  height: 210px;
+  display: block;
+}
+
+@keyframes admSpinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes admSpinReverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+.adm-sector-list {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.adm-sector-pill {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(3, 10, 16, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  text-align: center;
+}
+
+/* Right Column Mini Gauges */
+.adm-gauge-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.adm-gauge-card {
+  padding: 10px 8px;
+  border-radius: 8px;
+  background: rgba(3, 10, 16, 0.8);
+  border: 1px solid rgba(56, 189, 248, 0.18);
+  text-align: center;
+}
+
+.adm-bar-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.adm-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #00ff9d);
+  box-shadow: 0 0 10px rgba(0, 255, 157, 0.45);
+}
+
+/* Cinematic Scroll Reveal */
+.adm-reveal {
+  opacity: 0;
+  transform: translateY(18px) scale(0.985);
+  transition:
+    opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--adm-delay, 0) * 75ms);
+}
+
+.adm-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.adm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.adm-table th {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6ee7b7;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(0, 255, 157, 0.22);
+  text-align: left;
+}
+
+.adm-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.adm-table tbody tr:hover {
+  background: rgba(0, 255, 157, 0.05);
+}
+
+/* Zero white borders/cursors on Recharts hover */
+.adm-shell .recharts-wrapper svg,
+.adm-shell .recharts-surface,
+.adm-shell .recharts-layer {
+  outline: none !important;
+}
+
+@media (max-width: 1120px) {
+  .adm-hud-matrix {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-live-dot,
+  .adm-wave-glow,
+  .adm-radar-sweep,
+  .adm-seg-outer,
+  .adm-seg-inner {
+    animation: none;
+  }
+  .adm-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
