@@ -91,7 +91,7 @@ interface Props {
   questions: any[];
   reports: ResearchReport[];
   onReportsChange: (reports: ResearchReport[]) => void;
-  onNotify: (message: string) => void;
+  onNotify: (message: string, type?: 'reportGenerated', link?: string) => void;
   onContinueInEditor: (project: any) => void;
 }
 
@@ -510,7 +510,7 @@ export default function ReportsCenter({ headers, projects, papers, gaps, questio
       await refreshReports();
       setSelectedReport(updated);
       setSelectedReportId(report._id);
-      onNotify('Report generated and saved.');
+      onNotify('Report generated and saved.', 'reportGenerated', 'Research reports');
     } catch (cause) {
       await refreshReports().catch(() => undefined);
       const latest = await requestJson<ResearchReport>(`/reports/${encodeURIComponent(report._id)}`, headers).catch(() => null);
@@ -550,7 +550,7 @@ export default function ReportsCenter({ headers, projects, papers, gaps, questio
       setSelectedReport(completed);
       setSelectedReportId(draft._id);
       setShowWizard(false);
-      onNotify('Evidence-backed report generated.');
+      onNotify('Evidence-backed report generated.', 'reportGenerated', 'Research reports');
     } catch (cause) {
       await refreshReports().catch(() => undefined);
       const message = cause instanceof Error ? cause.message : 'Report generation failed. Your saved sources have not been changed.';

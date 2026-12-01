@@ -73,6 +73,30 @@ const requireAdmin = async (req: Request, res: Response, next: NextFunction) => 
 };
 const wrap = (handler: AsyncRoute) => (req: Request, res: Response, next: NextFunction) =>
   Promise.resolve(handler(req as AuthRequest, res)).catch(next);
+const workspaceNotificationTypes = ['paperAnalyzed', 'gapIdentified', 'reportGenerated', 'projectUpdated', 'libraryUpdated', 'importFailed'] as const;
+router.get('/notifications', requireDatabase, authenticate, wrap(async (req, res) => {
+  const [items, unread] = await Promise.all([
+    Notification.find({ ownerId: req.userId! }).sort({ createdAt: -1 }).limit(30).lean(),
+    Notification.countDocuments({ ownerId: req.userId!, read: false }),
+  ]);
+  return res.json({ notifications: items.map((item: any) => ({ ...item, id: String(item._id) })), unread });
+}));
+router.post('/notifications', requireDatabase, authenticate, wrap(async (req, res) => {
+  const input = z.object({
+    type: z.enum(workspaceNotificationTypes),
+    message: z.string().trim().min(1).max(400),
+    link: z.string().trim().max(100).optional().default(''),
+  }).parse(req.body);
+  const user = await User.findById(req.userId!).select('preferences').lean() as any;
+  if (user?.preferences?.notifications?.[input.type] === false) return res.status(204).end();
+  const item = await Notification.create({ ...input, ownerId: req.userId! });
+  return res.status(201).json({ ...item.toObject(), id: String(item._id) });
+}));
+router.post('/notifications/read', requireDatabase, authenticate, wrap(async (req, res) => {
+  const body = z.object({ ids: z.array(z.string().min(1).max(100)).max(30).optional() }).parse(req.body || {});
+  await Notification.updateMany({ ownerId: req.userId!, ...(body.ids?.length ? { _id: { $in: body.ids } } : {}) }, { $set: { read: true } });
+  return res.json({ ok: true });
+}));
 const pdfUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 25 * 1024 * 1024 },
