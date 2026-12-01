@@ -3,7 +3,7 @@ export interface PaperRecord {
   publicationDate?: string;
   paperType: 'journal' | 'conference' | 'preprint' | 'book' | 'other';
   DOI?: string; source: 'openalex' | 'crossref' | 'semanticscholar' | 'google-scholar' | 'arxiv' | 'core' | 'pubmed' | 'doaj'; externalId: string;
-  keywords: string[]; publicationUrl: string; openAccess: boolean; citationCount: number | null;
+  keywords: string[]; publicationUrl: string; pdfUrl?: string; openAccess: boolean; citationCount: number | null;
   referencedWorks: string[]; institutions?: string[]; domain?: string; isPreprint?: boolean; referenceCount?: number | null;
 }
 export interface SearchParams {

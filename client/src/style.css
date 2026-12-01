@@ -164,6 +164,19 @@
 .app{min-height:100vh;min-height:100dvh;overflow-x:clip}
 .content img,.content svg,.content video,.content canvas{max-width:100%}
 .content pre,.content code{overflow-wrap:anywhere}
+.result-title-btn{background:transparent;border:0;padding:0;margin:0;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:color 150ms ease}
+.result-title-btn:hover{color:#83d5eb;text-decoration:underline;text-underline-offset:3px}
+.result-title-btn:focus-visible{outline:2px solid #83d5eb;outline-offset:3px;border-radius:4px}
+.result-meta-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.pdf-status-badge{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:600;line-height:1;white-space:nowrap}
+.pdf-status-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.pdf-status-badge.is-available{background:rgba(16,185,129,.12);color:#34d399;border:1px solid rgba(52,211,153,.3)}
+.pdf-status-badge.is-available .pdf-status-dot{background:#22c55e;box-shadow:0 0 8px #22c55e,0 0 14px rgba(34,197,94,.75);animation:pdfGlowGreen 2.2s ease-in-out infinite}
+.pdf-status-badge.is-unavailable{background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(248,113,113,.3)}
+.pdf-status-badge.is-unavailable .pdf-status-dot{background:#ef4444;box-shadow:0 0 8px #ef4444,0 0 14px rgba(239,68,68,.75);animation:pdfGlowRed 2.2s ease-in-out infinite}
+@keyframes pdfGlowGreen{0%,100%{box-shadow:0 0 6px #22c55e,0 0 12px rgba(34,197,94,.65)}50%{box-shadow:0 0 10px #4ade80,0 0 20px rgba(74,222,128,.95)}}
+@keyframes pdfGlowRed{0%,100%{box-shadow:0 0 6px #ef4444,0 0 12px rgba(239,68,68,.65)}50%{box-shadow:0 0 10px #f87171,0 0 20px rgba(248,113,113,.95)}}
+@media(prefers-reduced-motion:reduce){.pdf-status-dot{animation:none!important}}
 .content table{max-width:100%}
 .content :is(input,textarea,select){max-width:100%}
 .content :is(.panel,.card,.metric,.project-card,.gap-card,.result-card){overflow-wrap:anywhere}

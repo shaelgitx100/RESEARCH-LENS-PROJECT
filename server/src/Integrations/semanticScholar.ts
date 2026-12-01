@@ -30,6 +30,7 @@ export async function searchSemanticScholar(p: SearchParams): Promise<SearchResu
     paperType: w.publicationTypes?.some((type) => /conference/i.test(type)) ? 'conference' : 'journal',
     DOI: w.externalIds?.DOI, source: 'semanticscholar', externalId: w.paperId || '',
     keywords: w.fieldsOfStudy || [], publicationUrl: w.openAccessPdf?.url || w.url || '',
+    pdfUrl: w.openAccessPdf?.url || undefined,
     openAccess: !!w.isOpenAccess, citationCount: w.citationCount ?? null,
     referenceCount: w.referenceCount ?? null, referencedWorks: [],
   }));

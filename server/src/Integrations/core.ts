@@ -39,7 +39,7 @@ export async function searchCore(p: SearchParams): Promise<SearchResult> {
       venue: w.journals?.[0]?.title || '', paperType: 'other', DOI: w.doi,
       source: 'core', externalId: String(w.id || w.doi || ''),
       keywords: [...new Set([...(Array.isArray(w.fieldOfStudy) ? w.fieldOfStudy : w.fieldOfStudy ? [w.fieldOfStudy] : []), ...(w.keywords || []), ...(w.subjects || [])].map((value) => value.trim()).filter(Boolean))].slice(0, 30),
-      publicationUrl: fullTextUrl || coreUrl, openAccess: !!fullTextUrl,
+      publicationUrl: fullTextUrl || coreUrl, pdfUrl: fullTextUrl || undefined, openAccess: !!fullTextUrl,
       citationCount: w.citations ?? null, referencedWorks: [],
     };
   });

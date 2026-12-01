@@ -273,6 +273,14 @@ workspaceSchema.index({ ownerId: 1, isDefault: 1 }, {
   partialFilterExpression: { isDefault: true },
 });
 
+const telemetryEventSchema = new Schema({
+  userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  type: { type: String, enum: ['section_visit', 'login', 'signup'], default: 'section_visit', index: true },
+  section: { type: String, trim: true, maxlength: 80, default: 'Overview', index: true },
+}, { timestamps: true });
+telemetryEventSchema.index({ type: 1, createdAt: -1 });
+telemetryEventSchema.index({ section: 1, createdAt: -1 });
+
 // Reuse compiled models during development reloads.
 export const User: Model<UserRecord> = mongoose.models.User || mongoose.model<UserRecord>('User', userSchema);
 export const Workspace = mongoose.models.Workspace || mongoose.model('Workspace', workspaceSchema);
@@ -283,6 +291,7 @@ export const AiFeatureResult = mongoose.models.AiFeatureResult || mongoose.model
 export const Question = mongoose.models.Question || mongoose.model('Question', questionSchema);
 export const Report = mongoose.models.Report || mongoose.model('Report', reportSchema);
 export const ResearchNotebook = mongoose.models.ResearchNotebook || mongoose.model('ResearchNotebook', researchNotebookSchema);
+export const TelemetryEvent = mongoose.models.TelemetryEvent || mongoose.model('TelemetryEvent', telemetryEventSchema);
 export const LiteratureReviewDocument: Model<LiteratureReviewDocumentRecord> =
   (mongoose.models.LiteratureReviewDocument as Model<LiteratureReviewDocumentRecord> | undefined)
   || mongoose.model<LiteratureReviewDocumentRecord>('LiteratureReviewDocument', literatureReviewDocumentSchema);

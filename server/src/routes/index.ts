@@ -5,7 +5,7 @@ import multer from 'multer';
 import type { PDFParse as PDFParseType } from 'pdf-parse';
 import { z } from 'zod';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { AiFeatureResult, Analysis, LiteratureReviewDocument, Paper, Project, Question, Report, ResearchNotebook, User, Workspace } from '../model/index.js';
+import { AiFeatureResult, Analysis, LiteratureReviewDocument, Paper, Project, Question, Report, ResearchNotebook, TelemetryEvent, User, Workspace } from '../model/index.js';
 import { ResearchGap } from '../Models/ResearchGap.js';
 import { Citation } from '../Models/Citation.js';
 import Annotation from '../Models/Annotation.js';
@@ -701,6 +701,134 @@ router.get('/admin/stats', requireDatabase, authenticate, requireAdmin, wrap(asy
   return res.json({ users, projects, papers });
 }));
 
+router.post('/telemetry/visit', requireDatabase, authenticate, wrap(async (req, res) => {
+  const section = z.string().trim().min(1).max(80).parse(req.body?.section || 'Overview');
+  await TelemetryEvent.create({ userId: req.userId, type: 'section_visit', section });
+  return res.status(201).json({ ok: true });
+}));
+
+router.get('/admin/analytics', requireDatabase, authenticate, requireAdmin, wrap(async (_req, res) => {
+  const now = new Date();
+  const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const sixMonthsAgo = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
+
+  const [
+    totalUsers,
+    newUsersThisMonth,
+    totalProjects,
+    totalPapers,
+    totalAnalyses,
+    totalGaps,
+    totalQuestions,
+    totalReports,
+    totalNotebooks,
+    totalSectionVisits,
+    activeUserIds,
+    roleAgg,
+    sourceAgg,
+    sectionAgg,
+    monthlyUsersAgg,
+    monthlyVisitsAgg,
+    monthlyPapersAgg,
+    monthlyAnalysesAgg,
+    recentUsers,
+  ] = await Promise.all([
+    User.countDocuments(),
+    User.countDocuments({ createdAt: { $gte: startOfMonth } }),
+    Project.countDocuments(),
+    Paper.countDocuments(),
+    Analysis.countDocuments(),
+    ResearchGap.countDocuments(),
+    Question.countDocuments(),
+    Report.countDocuments(),
+    ResearchNotebook.countDocuments(),
+    TelemetryEvent.countDocuments({ type: 'section_visit' }),
+    TelemetryEvent.distinct('userId', { createdAt: { $gte: thirtyDaysAgo } }),
+    User.aggregate([{ $group: { _id: { $ifNull: ['$role', 'researcher'] }, count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
+    Paper.aggregate([{ $group: { _id: { $ifNull: ['$source', 'Unknown'] }, count: { $sum: 1 } } }, { $sort: { count: -1 } }, { $limit: 10 }]),
+    TelemetryEvent.aggregate([
+      { $match: { type: 'section_visit' } },
+      { $group: { _id: '$section', visits: { $sum: 1 }, uniqueUsers: { $addToSet: '$userId' } } },
+      { $project: { section: '$_id', visits: 1, uniqueUsers: { $size: '$uniqueUsers' } } },
+      { $sort: { visits: -1 } },
+      { $limit: 12 },
+    ]),
+    User.aggregate([
+      { $match: { createdAt: { $gte: sixMonthsAgo } } },
+      { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } }, count: { $sum: 1 } } },
+    ]),
+    TelemetryEvent.aggregate([
+      { $match: { type: 'section_visit', createdAt: { $gte: sixMonthsAgo } } },
+      { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } }, count: { $sum: 1 } } },
+    ]),
+    Paper.aggregate([
+      { $match: { createdAt: { $gte: sixMonthsAgo } } },
+      { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } }, count: { $sum: 1 } } },
+    ]),
+    Analysis.aggregate([
+      { $match: { createdAt: { $gte: sixMonthsAgo } } },
+      { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } }, count: { $sum: 1 } } },
+    ]),
+    User.find().select('name email role createdAt').sort({ createdAt: -1 }).limit(50).lean(),
+  ]);
+
+  const mapByMonth = (rows: Array<{ _id: string; count: number }>) =>
+    new Map(rows.map((r) => [r._id, r.count]));
+  const uMap = mapByMonth(monthlyUsersAgg);
+  const vMap = mapByMonth(monthlyVisitsAgg);
+  const pMap = mapByMonth(monthlyPapersAgg);
+  const aMap = mapByMonth(monthlyAnalysesAgg);
+
+  const monthlyPopularity = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (5 - i), 1));
+    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    const label = d.toLocaleString('en-US', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+    return {
+      month: key,
+      label,
+      signups: uMap.get(key) ?? 0,
+      visits: vMap.get(key) ?? 0,
+      papers: pMap.get(key) ?? 0,
+      analyses: aMap.get(key) ?? 0,
+    };
+  });
+
+  return res.json({
+    overview: {
+      totalUsers,
+      newUsersThisMonth,
+      activeUsers30d: activeUserIds.length,
+      totalProjects,
+      totalPapers,
+      totalAnalyses,
+      totalGaps,
+      totalQuestions,
+      totalReports,
+      totalSectionVisits,
+    },
+    monthlyPopularity,
+    topSections: sectionAgg.map((row: any) => ({
+      section: row.section || 'Overview',
+      visits: row.visits || 0,
+      uniqueUsers: row.uniqueUsers || 0,
+    })),
+    classifications: {
+      userRoles: roleAgg.map((r: any) => ({ role: String(r._id || 'researcher'), count: r.count })),
+      paperSources: sourceAgg.map((s: any) => ({ source: String(s._id || 'Unknown'), count: s.count })),
+      moduleUsage: [
+        { module: 'Saved Papers', count: totalPapers },
+        { module: 'Paper Analyses', count: totalAnalyses },
+        { module: 'Research Gaps', count: totalGaps },
+        { module: 'Questions', count: totalQuestions },
+        { module: 'Reports', count: totalReports },
+        { module: 'Notebooks', count: totalNotebooks },
+      ],
+    },
+    recentUsers,
+  });
+}));
+
 // Workspaces are private to the account owner. Teams and invitations are not enabled.
 router.get('/workspaces', requireDatabase, authenticate, wrap(async (req, res) => {
   const items = await Workspace.find({ ownerId: req.userId }).sort({ isDefault: -1, createdAt: 1 }).lean();
@@ -1131,6 +1259,83 @@ router.delete('/papers/:id', requireDatabase, authenticate, wrap(async (req, res
   ]);
   return res.json({ ok: true });
 }));
+function isPublicHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (!host || host === 'localhost' || host === '::1' || host === '0.0.0.0') return false;
+    if (/^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+router.get('/papers/download-pdf', authenticate, wrap(async (req, res) => {
+  const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+  const doi = typeof req.query.doi === 'string' ? normalizeDoi(req.query.doi.trim()) : '';
+  const title = typeof req.query.title === 'string' ? req.query.title.trim() : 'research-paper';
+
+  const candidates: string[] = [];
+  if (rawUrl && isPublicHttpUrl(rawUrl)) candidates.push(rawUrl);
+
+  // If a DOI is present, also check OpenAlex for a direct open-access PDF URL as fallback.
+  if (doi) {
+    try {
+      const oaRes = await fetch(`https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`, {
+        headers: { Accept: 'application/json', 'User-Agent': 'ResearchLens/1.0' },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (oaRes.ok) {
+        const oaWork = (await oaRes.json()) as { primary_location?: { pdf_url?: string }; open_access?: { oa_url?: string } };
+        const oaPdf = oaWork.primary_location?.pdf_url || oaWork.open_access?.oa_url;
+        if (oaPdf && isPublicHttpUrl(oaPdf) && !candidates.includes(oaPdf)) {
+          candidates.push(oaPdf);
+        }
+      }
+    } catch {
+      // Ignore OpenAlex lookup failure and proceed with provided candidate URL.
+    }
+  }
+
+  if (!candidates.length) {
+    return res.status(400).json({ error: 'No valid external PDF or source URL was provided for this paper.' });
+  }
+
+  for (const target of candidates) {
+    try {
+      const response = await fetch(target, {
+        headers: { Accept: 'application/pdf,*/*', 'User-Agent': 'ResearchLens/1.0' },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok) continue;
+
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      const arrayBuf = await response.arrayBuffer();
+      const buffer = Buffer.from(arrayBuf);
+      const isPdfMagic = buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+
+      if (!contentType.includes('application/pdf') && !isPdfMagic) {
+        continue;
+      }
+
+      const safeName = title.replace(/[^a-z0-9._-]+/gi, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'research-paper';
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}.pdf"`);
+      res.setHeader('Cache-Control', 'private, no-store');
+      return res.send(buffer);
+    } catch {
+      // Try next candidate URL
+    }
+  }
+
+  return res.status(422).json({
+    error: 'Direct PDF download is unavailable from this publisher (it may require institutional access). Use View Source instead.',
+  });
+}));
+
 router.get('/papers/:id', requireDatabase, authenticate, wrap(async (req, res) => {
   const paper = await Paper.findOne({ _id: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId });
   return paper ? res.json(paper) : res.status(404).json({ error: 'Paper not found.' });
