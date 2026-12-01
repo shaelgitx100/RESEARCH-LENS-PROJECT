@@ -29,7 +29,7 @@ import { AppError } from '../Utils/AppError.js';
 import aiRoutes, { userAiLimit } from '../AI/Routes/ai.routes.js';
 import { compareSavedPapers } from '../AI/Services/comparisonAnalysis.service.js';
 import { generateFeatureResult } from '../AI/Services/featureGeneration.service.js';
-import { renderPdfPageImage } from '../AI/Services/visualIntelligence.service.js';
+import { extractScannedPdfTextWithGemini, renderPdfPageImage } from '../AI/Services/visualIntelligence.service.js';
 import { sendPasswordResetCode } from '../Services/emailService.js';
 import { createWorkspace, deleteResearchProject, deleteWorkspace, renameWorkspace, resolveWorkspace } from '../Services/workspaceService.js';
 import { initialLiteratureReviewSections, isValidEditorDocument, sourceContainsEvidenceQuote } from '../Services/literatureReviewWorkspaceService.js';
@@ -1212,9 +1212,19 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
     const pdfInfo = await parser.getInfo();
     const info = (pdfInfo as unknown as { info?: Record<string, unknown>; metadata?: unknown }).info || {};
     const metadataText = JSON.stringify({ info, metadata: (pdfInfo as unknown as { metadata?: unknown }).metadata });
-    const extractedText = parsed.text.trim().slice(0, 500000);
+    let extractedText = parsed.text.trim().slice(0, 500000);
+    let ocrApplied = false;
+    if (extractedText.length < 80) {
+      const ocrText = await extractScannedPdfTextWithGemini(req.file.buffer);
+      if (ocrText.length >= 80) {
+        extractedText = ocrText;
+        ocrApplied = true;
+      }
+    }
     if (!extractedText) {
-      return res.status(422).json({ error: 'No selectable text was found. Scanned PDFs need OCR before analysis.' });
+      return res.status(422).json({
+        error: 'No selectable text was found and automatic OCR could not extract text from this scanned PDF. Try a clearer scan or paste the abstract manually.',
+      });
     }
     const metadataTitle = typeof info.Title === 'string' ? info.Title.trim() : '';
     const title = (String(req.body.title || '').trim() || metadataTitle || req.file.originalname.replace(/\.pdf$/i, '')).slice(0, 500);
@@ -1233,7 +1243,7 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
       ...(projectId ? { projectId } : {}), workspaceId: req.workspaceId, ownerId: req.userId,
     });
     enqueuePaperEnrichment(String(req.userId), String(paper._id));
-    return res.status(201).json({ paper, characters: extractedText.length, pages: parsed.total });
+    return res.status(201).json({ paper, characters: extractedText.length, pages: parsed.total, ocrApplied });
   } finally {
     if (parser) await parser.destroy();
   }

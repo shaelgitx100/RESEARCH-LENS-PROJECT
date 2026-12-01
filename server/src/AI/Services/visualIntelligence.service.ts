@@ -43,6 +43,64 @@ function emptyVisualAnalysis(reason: string): VisualAnalysisResult {
   };
 }
 
+/**
+ * Perform Gemini multimodal OCR on scanned PDFs that lack a selectable text layer.
+ * Uses rendered page PNGs (or direct PDF inlineData fallback) so scanned papers can be analyzed.
+ */
+export async function extractScannedPdfTextWithGemini(pdfBuffer: Buffer): Promise<string> {
+  if (!pdfBuffer || pdfBuffer.length === 0) return '';
+  try {
+    const { PDFParse } = await import('pdf-parse');
+    const parser = new PDFParse({ data: pdfBuffer });
+    const parts: Array<Record<string, unknown>> = [
+      {
+        text: 'Perform accurate verbatim OCR transcription of this scanned academic paper. Output only the extracted plain text in natural reading order, preserving headings, paragraphs, abstracts, and table values. Do not summarize or invent text.',
+      },
+    ];
+
+    let usedImages = false;
+    try {
+      const info = await parser.getInfo();
+      const total = Math.max(1, Number((info as { total?: number }).total ?? 1));
+      const maxPages = process.env.VERCEL ? 5 : 8;
+      const pages = Array.from({ length: Math.min(total, maxPages) }, (_, i) => i + 1);
+      const shots = await parser.getScreenshot({ partial: pages, desiredWidth: 1000, imageDataUrl: true });
+      for (const shot of shots.pages) {
+        if (!shot.dataUrl) continue;
+        const { mimeType, base64 } = parseDataUrl(shot.dataUrl);
+        parts.push({ text: `[Page ${shot.pageNumber}]` });
+        parts.push({ inlineData: { mimeType, data: base64 } });
+        usedImages = true;
+      }
+    } catch {
+      usedImages = false;
+    } finally {
+      await parser.destroy();
+    }
+
+    if (!usedImages) {
+      if (pdfBuffer.length > 8 * 1024 * 1024) return '';
+      parts.push({ inlineData: { mimeType: 'application/pdf', data: pdfBuffer.toString('base64') } });
+    }
+
+    const { result: response } = await generateWithGeminiFallback((selectedModel) =>
+      getGeminiClient().models.generateContent({
+        model: selectedModel,
+        contents: parts as any,
+        config: {
+          temperature: 0.1,
+          maxOutputTokens: 8192,
+        },
+      }),
+    );
+
+    return (response.text || '').trim().slice(0, 500000);
+  } catch (error) {
+    console.error('Scanned PDF OCR failed:', error);
+    return '';
+  }
+}
+
 /** Render a single PDF page to a PNG data URL on demand. */
 export async function renderPdfPageImage(pdfBuffer: Buffer, pageNumber: number): Promise<string | null> {
   const { PDFParse } = await import('pdf-parse');
