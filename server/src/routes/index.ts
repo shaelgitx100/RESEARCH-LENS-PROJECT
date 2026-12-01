@@ -193,8 +193,10 @@ const publicWorkspaceProfile = (workspace: any) => ({
   profilePreferences: workspace.profile?.profilePreferences || {},
   hasAvatar: Boolean(workspace.profile?.avatar?.data),
 });
-async function loadWorkspaceProfile(ownerId: string, workspaceId: string) {
-  const workspace = await Workspace.findOne({ _id: workspaceId, ownerId }).exec();
+async function loadWorkspaceProfile(ownerId: string, workspaceId: string, includeAvatarData = false) {
+  const query = Workspace.findOne({ _id: workspaceId, ownerId });
+  if (!includeAvatarData) query.select('-profile.avatar.data');
+  const workspace = await query.exec();
   if (!workspace) return null;
 
   if (!workspace.profileInitialized) {
@@ -623,10 +625,10 @@ router.post('/auth/avatar', requireDatabase, authenticate, avatarUpload.single('
 }));
 
 router.get('/auth/avatar', requireDatabase, authenticate, wrap(async (req, res) => {
-  const workspace = await loadWorkspaceProfile(req.userId!, req.workspaceId!);
+  const workspace = await loadWorkspaceProfile(req.userId!, req.workspaceId!, true);
   if (!workspace?.profile?.avatar?.data) return res.status(404).end();
   res.setHeader('Content-Type', workspace.profile.avatar.contentType || 'application/octet-stream');
-  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Cache-Control', 'private, max-age=300');
   return res.send(workspace.profile.avatar.data);
 }));
 
@@ -831,7 +833,7 @@ router.get('/admin/analytics', requireDatabase, authenticate, requireAdmin, wrap
 
 // Workspaces are private to the account owner. Teams and invitations are not enabled.
 router.get('/workspaces', requireDatabase, authenticate, wrap(async (req, res) => {
-  const items = await Workspace.find({ ownerId: req.userId }).sort({ isDefault: -1, createdAt: 1 }).lean();
+  const items = await Workspace.find({ ownerId: req.userId }).select('-profile.avatar.data').sort({ isDefault: -1, createdAt: 1 }).lean();
   return res.json({ items, activeWorkspaceId: req.workspaceId });
 }));
 router.post('/workspaces', requireDatabase, authenticate, wrap(async (req, res) => {
