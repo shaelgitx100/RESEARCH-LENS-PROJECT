@@ -85,6 +85,8 @@ export async function searchOpenAlex(p: SearchParams): Promise<SearchResult> {
   if (p.paperType === 'journal') filters.push('type:article');
   if (p.paperType === 'book') filters.push('type:book');
   if (filters.length) url.searchParams.set('filter', filters.join(','));
+  const politeEmail = (process.env.OPENALEX_EMAIL || process.env.ADMIN_EMAIL || process.env.EMAIL_FROM || 'support@researchlens.app').trim();
+  if (politeEmail) url.searchParams.set('mailto', politeEmail);
   const data = await getJson<OpenAlexResponse>(url.toString());
   const results: PaperRecord[] = (data.results || []).map(toPaperRecord);
   return { results, total: data.meta?.count || 0, page: p.page, notes: ['OpenAlex provides publication, author, venue, open-access, citation, and reference metadata where available.'] };

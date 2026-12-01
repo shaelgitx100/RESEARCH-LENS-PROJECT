@@ -29,5 +29,15 @@ export async function searchProvider(provider: Provider, params: SearchParams): 
   if (provider === 'core') return searchCore(params);
   if (provider === 'pubmed') return searchPubMed(params);
   if (provider === 'doaj') return searchDoaj(params);
-  return searchOpenAlex(params);
+  try {
+    return await searchOpenAlex(params);
+  } catch (error) {
+    if (!(error instanceof AppError) || ![429, 502].includes(error.status)) throw error;
+    const fallback = await searchCrossref(params);
+    return {
+      ...fallback,
+      provider: 'crossref',
+      notes: ['OpenAlex is currently rate limiting requests; results below are from Crossref instead.', ...fallback.notes],
+    };
+  }
 }
