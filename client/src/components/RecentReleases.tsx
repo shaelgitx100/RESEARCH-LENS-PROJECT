@@ -164,6 +164,9 @@ export default function RecentReleases({
               }
             }
           }
+        } else if (nextFeed.results.length) {
+          // Sync initial feed results into the Notifications list (recordNewPaperReleases deduplicates).
+          onNewPapersRef.current(nextFeed.results);
         }
         seenRef.current = currentKeys;
         setFeed(nextFeed);
