@@ -21,8 +21,8 @@ interface ExtractedAsset {
 }
 
 const VISUAL_KEYWORD_RE = /\b(fig(?:ure)?\.?\s*\d+|table\s*\d+|chart|graph|plot|diagram|architecture|workflow|confusion\s+matrix|roc\s+curve|heatmap|histogram|scatter)\b/i;
-const MAX_CANDIDATE_PAGES = 10;
-const MAX_EMBEDDED_IMAGES = 16;
+const MAX_CANDIDATE_PAGES = process.env.VERCEL ? 5 : 10;
+const MAX_EMBEDDED_IMAGES = process.env.VERCEL ? 8 : 16;
 
 function parseDataUrl(dataUrl: string): { mimeType: string; base64: string } {
   const match = /^data:([^;]+);base64,(.+)$/s.exec(dataUrl);

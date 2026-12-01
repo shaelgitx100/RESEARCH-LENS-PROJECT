@@ -80,7 +80,6 @@ export default function AiResearchWorkbench({ paperId, projectId, initialFeature
       </div>}
       <label>Topic, question, or extra context<textarea value={prompt} onChange={(event) => { setPrompt(event.target.value); setResult(null); setSavedGap(false); }} maxLength={4000} rows={3} placeholder="Add a research topic or a specific question. For a saved paper, this is optional." /></label>
       <button className="button primary" onClick={() => void run()} disabled={busy || (!paperId && !projectId && !selectedPaperIds.length && !prompt.trim())}>{busy ? 'Working with Gemini…' : 'Run live analysis'} <Sparkles size={15}/></button></div>
-    <div className="notice">Submitting sends the selected paper and project context, plus your prompt, to Google Gemini. Exact source quotes are checked before display.</div>
     {error && <div className="alert" role="alert">{error}</div>}
     {result && <div className="ai-feature-result" aria-live="polite"><div className="ai-feature-title"><h3>{result.title}</h3><span>{result.confidence} confidence</span></div><p>{result.summary}</p>
       {result.sections.map((section, index) => <section key={`${section.heading}-${index}`}><h4>{section.heading}</h4><p>{section.content}</p></section>)}

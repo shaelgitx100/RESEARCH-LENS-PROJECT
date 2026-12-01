@@ -14,6 +14,26 @@ export async function analyzeSavedPaper(paperId: string, ownerId: string, worksp
     throw new AppError(422, 'This paper needs an abstract or extracted text of at least 80 characters before analysis.');
   }
 
+  const visualPromise = Promise.race([
+    analyzeVisualElements(paper.pdfData, paper.title, sourceText),
+    new Promise<Awaited<ReturnType<typeof analyzeVisualElements>>>((resolve) =>
+      setTimeout(
+        () =>
+          resolve({
+            hasVisualElements: false,
+            summary: 'Visual extraction timed out; text-based paper analysis completed.',
+            totalFigures: 0,
+            totalTables: 0,
+            figures: [],
+            tables: [],
+            integratedFindings: [],
+            limitations: ['Visual figure extraction exceeded the serverless time budget.'],
+          }),
+        process.env.VERCEL ? 28_000 : 45_000,
+      ),
+    ),
+  ]);
+
   const [{ analysis, model }, visualAnalysis] = await Promise.all([
     runPaperAnalysis({
       title: paper.title,
@@ -23,7 +43,7 @@ export async function analyzeSavedPaper(paperId: string, ownerId: string, worksp
       venue: paper.venue,
       sourceText,
     }),
-    analyzeVisualElements(paper.pdfData, paper.title, sourceText),
+    visualPromise,
   ]);
 
   const enrichedDeepAnalysis = {
