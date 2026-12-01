@@ -1,4 +1,6 @@
 import { getJson } from './http.js';
+import { paceProvider } from './rateLimit.js';
+import { AppError } from '../Utils/AppError.js';
 import type { PaperRecord, SearchParams, SearchResult } from './types.js';
 type Paper = { paperId?: string; title?: string; abstract?: string; year?: number; authors?: Array<{ name: string }>; venue?: string; url?: string; externalIds?: { DOI?: string }; citationCount?: number; referenceCount?: number; isOpenAccess?: boolean; openAccessPdf?: { url?: string }; fieldsOfStudy?: string[]; publicationTypes?: string[] };
 const paperFields = 'title,abstract,year,authors,venue,url,externalIds,citationCount,referenceCount,isOpenAccess,openAccessPdf,fieldsOfStudy,publicationTypes';
@@ -7,9 +9,9 @@ const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase()
 export async function searchSemanticScholar(p: SearchParams): Promise<SearchResult> {
   // Semantic Scholar paper search only matches title/abstract text; putting an
   // author or venue into `query` makes a valid topic query far too restrictive.
-  const query = [p.q, p.keywords].filter((value): value is string => Boolean(value?.trim()))
+  const query = [p.q, p.keywords, !p.q && !p.keywords ? p.author : ''].filter((value): value is string => Boolean(value?.trim()))
     .join(' ').replace(/[‐‑‒–—-]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!query) throw new Error('Enter a topic or title to search Semantic Scholar.');
+  if (!query) throw new AppError(400, 'Enter a topic or title to search Semantic Scholar.');
 
   const authorFilter = p.author?.trim();
   const candidateLimit = authorFilter ? 100 : p.perPage;
@@ -23,7 +25,18 @@ export async function searchSemanticScholar(p: SearchParams): Promise<SearchResu
   // S2's filter specifically means a public PDF is available.
   if (p.openAccess) url.searchParams.set('openAccessPdf', '');
   const headers: Record<string, string> = {}; if (process.env.SEMANTIC_SCHOLAR_API_KEY) headers['x-api-key'] = process.env.SEMANTIC_SCHOLAR_API_KEY;
-  const data = await getJson<{ data?: Paper[]; total?: number }>(url.toString(), headers);
+  await paceProvider('semanticscholar', 1100);
+  let data: { data?: Paper[]; total?: number };
+  try {
+    data = await getJson<{ data?: Paper[]; total?: number }>(url.toString(), headers);
+  } catch (error) {
+    // Unauthenticated or rejected Semantic Scholar requests on cloud IPs often receive 403/504;
+    // surface as 429 so providers.ts can transparently fall back to OpenAlex.
+    if (error instanceof AppError && error.status === 502) {
+      throw new AppError(429, 'Semantic Scholar quota or access limit reached.');
+    }
+    throw error;
+  }
   const papers = (data.data || []).map((w): PaperRecord => ({
     title: w.title || 'Untitled', authors: (w.authors || []).map((a) => a.name), abstract: w.abstract || '',
     publicationYear: w.year, venue: w.venue || '',

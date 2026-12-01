@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import {
-  ArrowUpRight, BookOpen, Check, ChevronDown, Clock3, ExternalLink,
+  ArrowUpRight, BookOpen, Bookmark, Check, ChevronDown, Clock3, ExternalLink,
   FileText, Loader2, Search, Users, X, Calendar, Quote, Download,
   Globe, ChevronLeft, ChevronRight, Sparkles, AlertCircle,
 } from 'lucide-react';
@@ -30,6 +30,7 @@ interface SearchPaper {
   externalId?: string;
   keywords: string[];
   publicationUrl: string;
+  pdfUrl?: string;
   openAccess: boolean;
   citationCount: number | null;
   referenceCount: number | null;
@@ -45,7 +46,21 @@ interface SearchResponse {
   notes: string[];
 }
 
-export default function GoogleScholarPortal({ initialQuery = '' }: { initialQuery?: string }) {
+interface GoogleScholarPortalProps {
+  initialQuery?: string;
+  onSavePaper?: (paper: SearchPaper) => Promise<void> | void;
+  onDownloadPdf?: (paper: SearchPaper) => Promise<void> | void;
+  isPdfDownloadable?: (paper: SearchPaper) => boolean;
+  downloadingPdfKey?: string;
+}
+
+export default function GoogleScholarPortal({
+  initialQuery = '',
+  onSavePaper,
+  onDownloadPdf,
+  isPdfDownloadable,
+  downloadingPdfKey = '',
+}: GoogleScholarPortalProps) {
   const [query, setQuery] = useState(initialQuery);
   const [language, setLanguage] = useState('en');
   const [yearFrom, setYearFrom] = useState('');
@@ -68,6 +83,7 @@ export default function GoogleScholarPortal({ initialQuery = '' }: { initialQuer
   const [searchPerformed, setSearchPerformed] = useState(false);
   const [providerName, setProviderName] = useState('');
   const [expandedAbstract, setExpandedAbstract] = useState<string | null>(null);
+  const [savedKeys, setSavedKeys] = useState<Record<string, 'saving' | 'saved'>>({});
 
   const perPage = 10;
   const totalPages = Math.ceil(totalResults / perPage);
@@ -310,12 +326,55 @@ export default function GoogleScholarPortal({ initialQuery = '' }: { initialQuer
                         <small>citations</small>
                       </div>
                     )}
-                    {paper.openAccess && (
-                      <span className="scholar-oa-badge"><Globe size={11} /> Open Access</span>
-                    )}
+                    {(() => {
+                      const pdfKey = String(paper.externalId || paper.DOI || paper.title);
+                      const downloadable = isPdfDownloadable ? isPdfDownloadable(paper) : Boolean(paper.pdfUrl);
+                      const saveState = savedKeys[pdfKey];
+                      return (
+                        <>
+                          <span className={'pdf-status-badge ' + (downloadable ? 'is-available' : 'is-unavailable')}>
+                            <i className="pdf-status-dot" aria-hidden="true" />
+                            {downloadable ? 'Download available' : 'Not available for download'}
+                          </span>
+                          {onSavePaper && (
+                            <button
+                              type="button"
+                              className="button secondary"
+                              style={{ padding: '6px 10px', fontSize: 12 }}
+                              disabled={saveState === 'saving'}
+                              onClick={() => {
+                                setSavedKeys((prev) => ({ ...prev, [pdfKey]: 'saving' }));
+                                Promise.resolve(onSavePaper(paper))
+                                  .then(() => setSavedKeys((prev) => ({ ...prev, [pdfKey]: 'saved' })))
+                                  .catch(() => setSavedKeys((prev) => {
+                                    const next = { ...prev };
+                                    delete next[pdfKey];
+                                    return next;
+                                  }));
+                              }}
+                            >
+                              {saveState === 'saved' ? <Check size={13} /> : <Bookmark size={13} />}
+                              {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved' : 'Save to library'}
+                            </button>
+                          )}
+                          {downloadable && onDownloadPdf && (
+                            <button
+                              type="button"
+                              className="button primary"
+                              style={{ padding: '6px 10px', fontSize: 12 }}
+                              disabled={downloadingPdfKey === pdfKey}
+                              onClick={() => void onDownloadPdf(paper)}
+                            >
+                              <Download size={13} />
+                              {downloadingPdfKey === pdfKey ? 'Downloading…' : 'Download PDF'}
+                            </button>
+                          )}
+                        </>
+                      );
+                    })()}
                     {paper.DOI && (
                       <a className="scholar-doi-link" href={`https://doi.org/${paper.DOI}`} target="_blank" rel="noopener noreferrer" title="Open DOI">
-                        <Download size={12} /> DOI
+                        <ExternalLink size={12} /> DOI
                       </a>
                     )}
                   </div>
