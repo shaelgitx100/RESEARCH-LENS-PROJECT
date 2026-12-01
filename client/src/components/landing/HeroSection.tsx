@@ -1,17 +1,8 @@
-import { ArrowRight, GitBranch, Lightbulb, Sparkles } from 'lucide-react';
-import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis } from 'recharts';
+import { ArrowRight, BarChart2, GitBranch, Layers, Lightbulb, Sparkles } from 'lucide-react';
 
 interface HeroSectionProps {
   onStartResearching: () => void;
 }
-
-const heroTrendPreview = [
-  { year: '2020', count: 18 },
-  { year: '2021', count: 29 },
-  { year: '2022', count: 44 },
-  { year: '2023', count: 63 },
-  { year: '2024', count: 84 },
-];
 
 export default function HeroSection({ onStartResearching }: HeroSectionProps) {
   return (
@@ -52,8 +43,9 @@ export default function HeroSection({ onStartResearching }: HeroSectionProps) {
             <span className="rl-visual-badge">ILLUSTRATIVE PREVIEW</span>
           </div>
 
-          <div className="rl-hero-panels">
-            <div className="rl-mini-card is-wide">
+          <div className="rl-bento-grid">
+            {/* Bento Cell 1: Paper Analysis Brief */}
+            <div className="rl-mini-card rl-bento-wide">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="rl-mini-label">
                   <Sparkles size={11} style={{ display: 'inline', marginRight: 5 }} />
@@ -73,47 +65,100 @@ export default function HeroSection({ onStartResearching }: HeroSectionProps) {
               </div>
             </div>
 
+            {/* Bento Cell 2: Citation Lineage Circuit Hub (Video-inspired style) */}
+            <div className="rl-mini-card rl-bento-wide rl-lineage-bento">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="rl-mini-label">
+                  <GitBranch size={11} style={{ display: 'inline', marginRight: 5 }} />
+                  CITATION LINEAGE · EVIDENCE CIRCUIT
+                </span>
+                <span style={{ fontFamily: 'var(--rl-font-mono)', fontSize: 10, color: '#35C6BD' }}>
+                  LIVE GRAPH TOPOLOGY
+                </span>
+              </div>
+
+              <div className="rl-circuit-stage" aria-label="Animated citation lineage bento hub">
+                <svg
+                  className="rl-circuit-svg"
+                  viewBox="0 0 460 156"
+                  fill="none"
+                  preserveAspectRatio="xMidYMid meet"
+                  aria-hidden="true"
+                >
+                  {/* Base PCB/Circuit Traces */}
+                  <path d="M 105 32 L 154 32 Q 166 32 166 44 L 166 64 Q 166 74 176 74 L 198 74" className="rl-trace-base" />
+                  <path d="M 105 124 L 154 124 Q 166 124 166 112 L 166 92 Q 166 82 176 82 L 198 82" className="rl-trace-base" />
+                  <path d="M 140 78 L 198 78" className="rl-trace-base" />
+
+                  <path d="M 262 74 L 284 74 Q 294 74 294 64 L 294 42 Q 294 30 306 30 L 352 30" className="rl-trace-base" />
+                  <path d="M 262 78 L 352 78" className="rl-trace-base" />
+                  <path d="M 262 82 L 284 82 Q 294 82 294 92 L 294 114 Q 294 126 306 126 L 352 126" className="rl-trace-base" />
+
+                  {/* Animated Glowing Signal Pulses */}
+                  <path d="M 105 32 L 154 32 Q 166 32 166 44 L 166 64 Q 166 74 176 74 L 198 74" className="rl-trace-pulse rl-pulse-1" />
+                  <path d="M 105 124 L 154 124 Q 166 124 166 112 L 166 92 Q 166 82 176 82 L 198 82" className="rl-trace-pulse rl-pulse-2" />
+                  <path d="M 140 78 L 198 78" className="rl-trace-pulse rl-pulse-3" />
+
+                  <path d="M 262 74 L 284 74 Q 294 74 294 64 L 294 42 Q 294 30 306 30 L 352 30" className="rl-trace-pulse rl-pulse-2" />
+                  <path d="M 262 78 L 352 78" className="rl-trace-pulse rl-pulse-1" />
+                  <path d="M 262 82 L 284 82 Q 294 82 294 92 L 294 114 Q 294 126 306 126 L 352 126" className="rl-trace-pulse rl-pulse-3" />
+
+                  <circle cx="140" cy="78" r="3" fill="#0D1424" stroke="#52627A" strokeWidth="1.5" />
+                </svg>
+
+                {/* Left Pills */}
+                <div className="rl-circuit-col rl-col-left">
+                  <span className="rl-circuit-pill rl-pill-amber">References</span>
+                  <span className="rl-circuit-pill rl-pill-rose">Baselines</span>
+                </div>
+
+                {/* Central Glowing Hub */}
+                <div className="rl-circuit-hub">
+                  <BarChart2 size={24} color="#052e16" strokeWidth={2.4} />
+                </div>
+
+                {/* Right Pills */}
+                <div className="rl-circuit-col rl-col-right">
+                  <span className="rl-circuit-pill rl-pill-orange">Citing Works</span>
+                  <span className="rl-circuit-pill rl-pill-emerald">Clusters</span>
+                  <span className="rl-circuit-pill rl-pill-indigo">Lineage</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Bento Cell 3: Multi-Dimension Matrix (replaces Research Velocity) */}
             <div className="rl-mini-card">
               <span className="rl-mini-label">
-                <GitBranch size={11} style={{ display: 'inline', marginRight: 5 }} />
-                CITATION LINEAGE
+                <Layers size={11} style={{ display: 'inline', marginRight: 5 }} />
+                SYNTHESIS MATRIX
               </span>
-              <svg viewBox="0 0 210 92" width="100%" height="92" aria-label="Illustrative citation network preview">
-                <line x1="34" y1="46" x2="105" y2="26" stroke="#668BFF" strokeOpacity="0.45" strokeWidth="1.4" />
-                <line x1="34" y1="46" x2="105" y2="68" stroke="#35C6BD" strokeOpacity="0.45" strokeWidth="1.4" />
-                <line x1="105" y1="26" x2="176" y2="46" stroke="#A9B8FF" strokeOpacity="0.45" strokeWidth="1.4" />
-                <line x1="105" y1="68" x2="176" y2="46" stroke="#668BFF" strokeOpacity="0.45" strokeWidth="1.4" />
-                <circle cx="34" cy="46" r="7" fill="#668BFF" className="rl-node-pulse" />
-                <circle cx="105" cy="26" r="9" fill="#35C6BD" />
-                <circle cx="105" cy="68" r="6" fill="#A9B8FF" />
-                <circle cx="176" cy="46" r="8" fill="#668BFF" className="rl-node-pulse" />
-              </svg>
+              <div className="rl-bento-metrics">
+                <div>
+                  <strong>6</strong>
+                  <span>Modules</span>
+                </div>
+                <div>
+                  <strong>100%</strong>
+                  <span>Source-Linked</span>
+                </div>
+              </div>
+              <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--rl-text-muted)' }}>
+                Methods, datasets &amp; figures mapped to citations.
+              </p>
             </div>
 
+            {/* Bento Cell 4: Candidate Gap Indicator */}
             <div className="rl-mini-card">
-              <span className="rl-mini-label">RESEARCH VELOCITY (SAMPLE)</span>
-              <div style={{ width: '100%', height: 92 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={heroTrendPreview} margin={{ top: 6, right: 4, left: -26, bottom: 0 }}>
-                    <XAxis dataKey="year" tick={{ fill: '#9AA8BC', fontSize: 10 }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fill: '#9AA8BC', fontSize: 10 }} axisLine={false} tickLine={false} />
-                    <Area type="monotone" dataKey="count" stroke="#35C6BD" fill="rgba(53,198,189,0.22)" strokeWidth={2} />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            <div className="rl-mini-card is-wide" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <span className="rl-mini-label">
+                <Lightbulb size={11} style={{ display: 'inline', marginRight: 5 }} />
+                GAP SIGNAL
+              </span>
+              <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--rl-text-muted)', lineHeight: 1.45 }}>
+                Limited cross-lingual clinical validation flagged for researcher review.
+              </p>
               <div>
-                <span className="rl-mini-label">
-                  <Lightbulb size={11} style={{ display: 'inline', marginRight: 5 }} />
-                  CANDIDATE GAP INDICATOR
-                </span>
-                <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: 'var(--rl-text-muted)' }}>
-                  Limited cross-lingual validation across non-English clinical cohorts (requires researcher verification).
-                </p>
+                <span className="rl-chip">Candidate</span>
               </div>
-              <span className="rl-chip">Candidate</span>
             </div>
           </div>
         </div>

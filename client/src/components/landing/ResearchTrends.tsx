@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -14,23 +14,6 @@ import {
 
 type TrendView = 'volume' | 'methods' | 'datasets';
 
-const volumeData = [
-  { year: '2019', publications: 140, openAccess: 78 },
-  { year: '2020', publications: 210, openAccess: 128 },
-  { year: '2021', publications: 310, openAccess: 205 },
-  { year: '2022', publications: 445, openAccess: 312 },
-  { year: '2023', publications: 620, openAccess: 455 },
-  { year: '2024', publications: 810, openAccess: 615 },
-];
-
-const methodEvolutionData = [
-  { year: '2020', RuleBased: 42, FineTunedLM: 51, MultimodalRAG: 7 },
-  { year: '2021', RuleBased: 28, FineTunedLM: 61, MultimodalRAG: 11 },
-  { year: '2022', RuleBased: 16, FineTunedLM: 62, MultimodalRAG: 22 },
-  { year: '2023', RuleBased: 9, FineTunedLM: 48, MultimodalRAG: 43 },
-  { year: '2024', RuleBased: 5, FineTunedLM: 34, MultimodalRAG: 61 },
-];
-
 const datasetUsageData = [
   { dataset: 'OpenAlex', studies: 68 },
   { dataset: 'PubMed', studies: 54 },
@@ -41,6 +24,40 @@ const datasetUsageData = [
 
 export default function ResearchTrends() {
   const [view, setView] = useState<TrendView>('volume');
+  const currentYear = Math.max(2026, new Date().getFullYear());
+
+  // Automatically rolls forward each calendar year so the trend horizon stays current over time.
+  const volumeData = useMemo(() => {
+    const offsets = [
+      { d: -5, publications: 145, openAccess: 82 },
+      { d: -4, publications: 220, openAccess: 135 },
+      { d: -3, publications: 325, openAccess: 215 },
+      { d: -2, publications: 470, openAccess: 332 },
+      { d: -1, publications: 655, openAccess: 485 },
+      { d: 0, publications: 860, openAccess: 660 },
+    ];
+    return offsets.map((row) => ({
+      year: String(currentYear + row.d),
+      publications: row.publications,
+      openAccess: row.openAccess,
+    }));
+  }, [currentYear]);
+
+  const methodEvolutionData = useMemo(() => {
+    const offsets = [
+      { d: -4, RuleBased: 38, FineTunedLM: 54, MultimodalRAG: 8 },
+      { d: -3, RuleBased: 24, FineTunedLM: 60, MultimodalRAG: 16 },
+      { d: -2, RuleBased: 14, FineTunedLM: 56, MultimodalRAG: 30 },
+      { d: -1, RuleBased: 8, FineTunedLM: 41, MultimodalRAG: 51 },
+      { d: 0, RuleBased: 4, FineTunedLM: 29, MultimodalRAG: 67 },
+    ];
+    return offsets.map((row) => ({
+      year: String(currentYear + row.d),
+      RuleBased: row.RuleBased,
+      FineTunedLM: row.FineTunedLM,
+      MultimodalRAG: row.MultimodalRAG,
+    }));
+  }, [currentYear]);
 
   return (
     <section className="rl-section rl-section-alt">
@@ -48,12 +65,12 @@ export default function ResearchTrends() {
         <div className="rl-section-head">
           <div className="rl-eyebrow">
             <span className="rl-eyebrow-dot" aria-hidden="true" />
-            RESEARCH TRENDS INTELLIGENCE
+            RESEARCH TRENDS INTELLIGENCE · {currentYear}
           </div>
           <h2 className="rl-h2">Understand How Research Evolves.</h2>
           <p className="rl-lead">
             Explore the development of research topics, methodologies, technologies, and scientific interests across
-            academic publications.
+            academic publications through {currentYear} and beyond.
           </p>
         </div>
 
@@ -74,7 +91,7 @@ export default function ResearchTrends() {
                 className={`rl-tab-btn${view === 'volume' ? ' is-active' : ''}`}
                 onClick={() => setView('volume')}
               >
-                Publication Trends Over Time
+                Publication Trends ({currentYear - 5}–{currentYear})
               </button>
               <button
                 type="button"
@@ -91,7 +108,9 @@ export default function ResearchTrends() {
                 Dataset &amp; Source Activity
               </button>
             </div>
-            <span className="rl-visual-badge">ILLUSTRATIVE SAMPLE DATA · MARKETING PREVIEW</span>
+            <span className="rl-visual-badge">
+              ILLUSTRATIVE SAMPLE DATA · AUTO-UPDATED TO {currentYear}
+            </span>
           </div>
 
           <div style={{ width: '100%', height: 320 }}>
