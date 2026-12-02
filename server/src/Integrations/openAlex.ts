@@ -4,6 +4,16 @@ type Work = { id: string; doi?: string; title?: string; publication_year?: numbe
 type OpenAlexResponse = { results?: Work[]; meta?: { count?: number }; group_by?: Array<{ key?: string; count?: number }> };
 function abstract(index?: Record<string, number[]>): string { const words: string[] = []; for (const [word, positions] of Object.entries(index || {})) for (const p of positions) words[p] = word; return words.join(' '); }
 function toPaperRecord(w: Work): PaperRecord {
+  const citationCount = w.cited_by_count ?? null;
+  const isPeerReviewed = w.type === 'article' || w.type === 'review';
+  const impactTier: PaperRecord['impactTier'] =
+    citationCount !== null && citationCount >= 100
+      ? 'landmark'
+      : citationCount !== null && citationCount >= 25
+        ? 'high_impact'
+        : isPeerReviewed
+          ? 'peer_reviewed'
+          : 'preprint';
   return {
     title: w.title || 'Untitled',
     publicationDate: w.publication_date,
@@ -13,6 +23,8 @@ function toPaperRecord(w: Work): PaperRecord {
     publicationYear: w.publication_year,
     venue: w.primary_location?.source?.display_name || '',
     paperType: w.type === 'book' ? 'book' : 'journal',
+    isPeerReviewed,
+    impactTier,
     DOI: w.doi?.replace(/^https?:\/\/doi.org\//, ''),
     source: 'openalex',
     externalId: w.id,
@@ -20,7 +32,7 @@ function toPaperRecord(w: Work): PaperRecord {
     publicationUrl: w.primary_location?.landing_page_url || w.doi || w.id,
     pdfUrl: w.primary_location?.pdf_url || (w.open_access?.is_oa ? w.open_access?.oa_url : undefined),
     openAccess: !!w.open_access?.is_oa,
-    citationCount: w.cited_by_count ?? null,
+    citationCount,
     referenceCount: w.referenced_works?.length ?? null,
     referencedWorks: (w.referenced_works || []).slice(0, 1500),
   };
@@ -84,7 +96,10 @@ export async function searchOpenAlex(p: SearchParams): Promise<SearchResult> {
   if (p.openAccess) filters.push('is_oa:true');
   if (p.paperType === 'journal') filters.push('type:article');
   if (p.paperType === 'book') filters.push('type:book');
+  if (p.topPublished) filters.push('is_paratext:false,type:article|review|book-chapter');
   if (filters.length) url.searchParams.set('filter', filters.join(','));
+  if (p.sortBy === 'citations') url.searchParams.set('sort', 'cited_by_count:desc');
+  else if (p.sortBy === 'recent') url.searchParams.set('sort', 'publication_date:desc');
   const politeEmail = (process.env.OPENALEX_EMAIL || process.env.ADMIN_EMAIL || process.env.EMAIL_FROM || 'support@researchlens.app').trim();
   if (politeEmail) url.searchParams.set('mailto', politeEmail);
   const data = await getJson<OpenAlexResponse>(url.toString());

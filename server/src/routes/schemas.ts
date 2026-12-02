@@ -44,7 +44,10 @@ export const searchPapersQuery = z.object({
   q: str(300).optional(), title: str(300).optional(), author: str(120).optional(), keywords: str(300).optional(),
   domain: str(80).optional(), venue: str(200).optional(), paperType: z.enum(['journal', 'conference', 'preprint', 'book', 'other']).optional(),
   yearFrom: num.min(1500).max(2200).optional(), yearTo: num.min(1500).max(2200).optional(),
-  openAccess: z.enum(['true', 'false']).optional(), page: num.min(1).max(200).default(1), perPage: num.min(1).max(25).default(10),
+  openAccess: z.enum(['true', 'false']).optional(),
+  sortBy: z.enum(['relevance', 'citations', 'recent']).default('relevance'),
+  topPublished: z.enum(['true', 'false']).optional(),
+  page: num.min(1).max(200).default(1), perPage: num.min(1).max(25).default(10),
 });
 export const paperTrendsQuery = z.object({
   q: str(300).min(1),

@@ -124,6 +124,8 @@ export default function GoogleScholarPortal({
         venue: publication.trim() || undefined,
         yearFrom: yearFrom || undefined,
         yearTo: yearTo || undefined,
+        sortBy: sortByDate ? 'recent' : 'citations',
+        topPublished: 'true',
         page,
         perPage,
       };

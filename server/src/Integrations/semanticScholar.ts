@@ -24,6 +24,7 @@ export async function searchSemanticScholar(p: SearchParams): Promise<SearchResu
   if (p.venue?.trim()) url.searchParams.set('venue', p.venue.trim());
   // S2's filter specifically means a public PDF is available.
   if (p.openAccess) url.searchParams.set('openAccessPdf', '');
+  if (p.topPublished) url.searchParams.set('publicationTypes', 'JournalArticle,Conference,Review');
   const headers: Record<string, string> = {}; if (process.env.SEMANTIC_SCHOLAR_API_KEY) headers['x-api-key'] = process.env.SEMANTIC_SCHOLAR_API_KEY;
   await paceProvider('semanticscholar', 1100);
   let data: { data?: Paper[]; total?: number };
@@ -37,22 +38,41 @@ export async function searchSemanticScholar(p: SearchParams): Promise<SearchResu
     }
     throw error;
   }
-  const papers = (data.data || []).map((w): PaperRecord => ({
-    title: w.title || 'Untitled', authors: (w.authors || []).map((a) => a.name), abstract: w.abstract || '',
-    publicationYear: w.year, venue: w.venue || '',
-    paperType: w.publicationTypes?.some((type) => /conference/i.test(type)) ? 'conference' : 'journal',
-    DOI: w.externalIds?.DOI, source: 'semanticscholar', externalId: w.paperId || '',
-    keywords: w.fieldsOfStudy || [], publicationUrl: w.openAccessPdf?.url || w.url || '',
-    pdfUrl: w.openAccessPdf?.url || undefined,
-    openAccess: !!w.isOpenAccess, citationCount: w.citationCount ?? null,
-    referenceCount: w.referenceCount ?? null, referencedWorks: [],
-  }));
+  const papers = (data.data || []).map((w): PaperRecord => {
+    const citationCount = w.citationCount ?? null;
+    const isPeerReviewed = Boolean(w.publicationTypes?.some((t) => /journalarticle|conference|review/i.test(t)));
+    const impactTier: PaperRecord['impactTier'] =
+      citationCount !== null && citationCount >= 100
+        ? 'landmark'
+        : citationCount !== null && citationCount >= 25
+          ? 'high_impact'
+          : isPeerReviewed
+            ? 'peer_reviewed'
+            : 'preprint';
+    return {
+      title: w.title || 'Untitled', authors: (w.authors || []).map((a) => a.name), abstract: w.abstract || '',
+      publicationYear: w.year, venue: w.venue || '',
+      paperType: w.publicationTypes?.some((type) => /conference/i.test(type)) ? 'conference' : 'journal',
+      isPeerReviewed,
+      impactTier,
+      DOI: w.externalIds?.DOI, source: 'semanticscholar', externalId: w.paperId || '',
+      keywords: w.fieldsOfStudy || [], publicationUrl: w.openAccessPdf?.url || w.url || '',
+      pdfUrl: w.openAccessPdf?.url || undefined,
+      openAccess: !!w.isOpenAccess, citationCount,
+      referenceCount: w.referenceCount ?? null, referencedWorks: [],
+    };
+  });
   const matchingPapers = authorFilter
     ? papers.filter((paper) => paper.authors.some((name) => normalize(name).includes(normalize(authorFilter))))
     : papers;
+  const sortedPapers = p.sortBy === 'citations'
+    ? [...matchingPapers].sort((a, b) => (b.citationCount ?? 0) - (a.citationCount ?? 0))
+    : p.sortBy === 'recent'
+      ? [...matchingPapers].sort((a, b) => (b.publicationYear ?? 0) - (a.publicationYear ?? 0))
+      : matchingPapers;
   const results = authorFilter
-    ? matchingPapers.slice((p.page - 1) * p.perPage, p.page * p.perPage)
-    : matchingPapers;
+    ? sortedPapers.slice((p.page - 1) * p.perPage, p.page * p.perPage)
+    : sortedPapers;
   const notes = [
     'Semantic Scholar matches the topic against titles and abstracts. Citation and reference lists are loaded separately when needed. Configure SEMANTIC_SCHOLAR_API_KEY for the authenticated rate limit.',
   ];

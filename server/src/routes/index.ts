@@ -1067,7 +1067,12 @@ function abstractFromIndex(index: Record<string, number[]> | null | undefined): 
 router.get('/papers/search', wrap(async (req, res) => {
   const parsed = searchPapersQuery.parse(req.query);
   if (![parsed.q, parsed.title, parsed.keywords, parsed.author].some((v) => v?.trim())) return res.status(400).json({ error: 'Enter a topic, title, keywords or an author.' });
-  const result = await searchProvider(parsed.provider as Provider, { ...parsed, q: [parsed.q, parsed.title].filter(Boolean).join(' '), openAccess: parsed.openAccess === 'true' });
+  const result = await searchProvider(parsed.provider as Provider, {
+    ...parsed,
+    q: [parsed.q, parsed.title].filter(Boolean).join(' '),
+    openAccess: parsed.openAccess === 'true',
+    topPublished: parsed.topPublished === 'true',
+  });
   return res.json({ provider: parsed.provider, ...result });
 }));
 router.get('/papers/recent', wrap(async (req, res) => {

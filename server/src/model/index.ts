@@ -48,13 +48,14 @@ const paperSchema = new Schema({
   metadataAttempts: { type: Number, default: 0 }, metadataRetryAt: Date, metadataStartedAt: Date, metadataLastEnrichedAt: Date,
   citationMetadataSource: String, citationRetrievedAt: Date, referenceRetrievedAt: Date, citationMetadataError: String,
   citingWorks: [Schema.Types.Mixed], citingSource: String, citingRetrievedAt: Date,
-  paperType: String, isPreprint: Boolean, keywords: [String], publicationUrl: String, submittedSourceUrl: String, openAccess: Boolean,
+  paperType: String, isPreprint: Boolean, isPeerReviewed: Boolean, publisher: String, impactScore: Number, keywords: [String], publicationUrl: String, submittedSourceUrl: String, openAccess: Boolean,
   citationCount: Number, referenceCount: Number, referencedWorks: [String], institutions: [String],
   projectId: { type: Schema.Types.ObjectId, index: true }, workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', index: true }, isDemo: { type: Boolean, default: false },
   ownerId: { type: Schema.Types.ObjectId, index: true }, notes: String,
   read: { type: Boolean, default: false }, fileName: String, extractedText: String,
   pdfData: { type: Buffer, select: false }, hasPdf: { type: Boolean, default: false }, pageCount: Number,
 }, { timestamps: true });
+paperSchema.index({ citationCount: -1, publicationYear: -1 });
 
 const analysisSchema = new Schema({
   paperId: { type: Schema.Types.ObjectId, index: true },
