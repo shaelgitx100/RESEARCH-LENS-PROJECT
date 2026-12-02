@@ -1,4 +1,5 @@
 import { getGeminiClient } from '../../Config/gemini.js';
+import { createPdfParser } from '../../Utils/pdfParser.js';
 import { generateWithGeminiFallback } from '../Clients/geminiRequest.js';
 import { RESEARCH_ASSISTANT_SYSTEM_PROMPT } from '../Prompts/system.prompt.js';
 import { parseStructuredResponse } from '../Utils/responseParser.js';
@@ -50,8 +51,6 @@ function emptyVisualAnalysis(reason: string): VisualAnalysisResult {
 export async function extractScannedPdfTextWithGemini(pdfBuffer: Buffer): Promise<string> {
   if (!pdfBuffer || pdfBuffer.length === 0) return '';
   try {
-    const { PDFParse } = await import('pdf-parse');
-    const parser = new PDFParse({ data: pdfBuffer });
     const parts: Array<Record<string, unknown>> = [
       {
         text: 'Perform accurate verbatim OCR transcription of this scanned academic paper. Output only the extracted plain text in natural reading order, preserving headings, paragraphs, abstracts, and table values. Do not summarize or invent text.',
@@ -59,7 +58,9 @@ export async function extractScannedPdfTextWithGemini(pdfBuffer: Buffer): Promis
     ];
 
     let usedImages = false;
+    let parser: Awaited<ReturnType<typeof createPdfParser>> | undefined;
     try {
+      parser = await createPdfParser(pdfBuffer);
       const info = await parser.getInfo();
       const total = Math.max(1, Number((info as { total?: number }).total ?? 1));
       const maxPages = process.env.VERCEL ? 5 : 8;
@@ -75,7 +76,7 @@ export async function extractScannedPdfTextWithGemini(pdfBuffer: Buffer): Promis
     } catch {
       usedImages = false;
     } finally {
-      await parser.destroy();
+      if (parser) await parser.destroy().catch(() => {});
     }
 
     if (!usedImages) {
@@ -103,8 +104,7 @@ export async function extractScannedPdfTextWithGemini(pdfBuffer: Buffer): Promis
 
 /** Render a single PDF page to a PNG data URL on demand. */
 export async function renderPdfPageImage(pdfBuffer: Buffer, pageNumber: number): Promise<string | null> {
-  const { PDFParse } = await import('pdf-parse');
-  const parser = new PDFParse({ data: pdfBuffer });
+  const parser = await createPdfParser(pdfBuffer);
   try {
     const info = await parser.getInfo();
     const total = Number((info as { total?: number }).total ?? 0);
@@ -118,8 +118,7 @@ export async function renderPdfPageImage(pdfBuffer: Buffer, pageNumber: number):
 
 /** Extract visual assets (embedded images, page screenshots, and vector tables) from a PDF buffer. */
 async function extractPdfVisualAssets(pdfBuffer: Buffer) {
-  const { PDFParse } = await import('pdf-parse');
-  const parser = new PDFParse({ data: pdfBuffer });
+  const parser = await createPdfParser(pdfBuffer);
 
   try {
     const textResult = await parser.getText();

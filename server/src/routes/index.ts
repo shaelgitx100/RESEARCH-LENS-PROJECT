@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
 import type { PDFParse as PDFParseType } from 'pdf-parse';
+import { createPdfParser } from '../Utils/pdfParser.js';
 import { z } from 'zod';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { AiFeatureResult, Analysis, LiteratureReviewDocument, Paper, Project, Question, Report, ResearchNotebook, TelemetryEvent, User, Workspace } from '../model/index.js';
@@ -1209,15 +1210,27 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
   }
   let parser: PDFParseType | undefined;
   try {
-    const { PDFParse } = await import('pdf-parse');
     const projectId = req.body.projectId ? z.string().min(1).parse(req.body.projectId) : undefined;
     if (projectId && !await Project.exists({ _id: projectId, ownerId: req.userId, workspaceId: req.workspaceId })) return res.status(404).json({ error: 'Project not found.' });
-    parser = new PDFParse({ data: req.file.buffer });
-    const parsed = await parser.getText();
-    const pdfInfo = await parser.getInfo();
-    const info = (pdfInfo as unknown as { info?: Record<string, unknown>; metadata?: unknown }).info || {};
-    const metadataText = JSON.stringify({ info, metadata: (pdfInfo as unknown as { metadata?: unknown }).metadata });
-    let extractedText = parsed.text.trim().slice(0, 500000);
+
+    let rawText = '';
+    let totalPages = 1;
+    let info: Record<string, unknown> = {};
+    let metadataText = '{}';
+
+    try {
+      parser = await createPdfParser(req.file.buffer);
+      const parsed = await parser.getText();
+      const pdfInfo = await parser.getInfo();
+      info = (pdfInfo as unknown as { info?: Record<string, unknown>; metadata?: unknown }).info || {};
+      metadataText = JSON.stringify({ info, metadata: (pdfInfo as unknown as { metadata?: unknown }).metadata });
+      rawText = parsed.text.trim().slice(0, 500000);
+      totalPages = parsed.total || 1;
+    } catch (parseError) {
+      console.warn('PDFParse failed on upload; falling back to Gemini PDF extraction.', parseError);
+    }
+
+    let extractedText = rawText;
     let ocrApplied = false;
     if (extractedText.length < 80) {
       const ocrText = await extractScannedPdfTextWithGemini(req.file.buffer);
@@ -1228,7 +1241,7 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
     }
     if (!extractedText) {
       return res.status(422).json({
-        error: 'No selectable text was found and automatic OCR could not extract text from this scanned PDF. Try a clearer scan or paste the abstract manually.',
+        error: 'No selectable text was found and automatic OCR could not extract text from this PDF. Try a smaller/clearer PDF or paste the abstract manually.',
       });
     }
     const metadataTitle = typeof info.Title === 'string' ? info.Title.trim() : '';
@@ -1244,13 +1257,13 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
       extractedText,
       ...(storePdfBinary ? { pdfData: req.file.buffer } : {}),
       hasPdf: storePdfBinary,
-      pageCount: parsed.total,
+      pageCount: totalPages,
       ...(projectId ? { projectId } : {}), workspaceId: req.workspaceId, ownerId: req.userId,
     });
     enqueuePaperEnrichment(String(req.userId), String(paper._id));
-    return res.status(201).json({ paper, characters: extractedText.length, pages: parsed.total, ocrApplied });
+    return res.status(201).json({ paper, characters: extractedText.length, pages: totalPages, ocrApplied });
   } finally {
-    if (parser) await parser.destroy();
+    if (parser) await parser.destroy().catch(() => {});
   }
 }));
 router.get('/papers', requireDatabase, authenticate, wrap(async (req, res) =>
