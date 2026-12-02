@@ -250,7 +250,12 @@
 
 .content > .page-heading:not(.sub-heading) .eyebrow {
   display: inline-flex;
+  width: max-content;
+  max-width: calc(100vw - 48px);
+  flex: 0 0 auto;
+  align-self: flex-start;
   align-items: center;
+  justify-content: flex-start;
   gap: 9px;
   margin-bottom: 18px;
   padding: 8px 13px;
@@ -261,7 +266,13 @@
   font-size: 10px;
   font-weight: 650;
   letter-spacing: .14em;
+  line-height: 1.2;
+  white-space: nowrap !important;
   backdrop-filter: blur(12px);
+}
+
+.content > .page-heading:not(.sub-heading) .eyebrow > .live-dot {
+  flex: 0 0 6px;
 }
 
 .content > .page-heading:not(.sub-heading) h1 {
@@ -341,6 +352,13 @@
 
 .content > .page-heading:not(.sub-heading) .heading-actions .button:hover {
   transform: translateY(-2px);
+}
+
+/* Keep the paper preview actions aligned despite the shared .modal-link spacing. */
+.modal-footer > .button,
+.modal-footer > .modal-link {
+  min-height: 42px;
+  margin-top: 0;
 }
 
 @media (min-width: 961px) {
@@ -665,6 +683,9 @@
   .content > .page-heading:not(.sub-heading) .eyebrow {
     margin-bottom: 15px;
     font-size: 8px;
+    gap: 7px;
+    padding-inline: 10px;
+    letter-spacing: .08em;
   }
 
   .content > .page-heading:not(.sub-heading) h1 {
