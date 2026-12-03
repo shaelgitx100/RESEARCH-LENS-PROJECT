@@ -1,5 +1,7 @@
 # ResearchLens
 
+#LIVE WEBSITE- [https://research-lens-project.vercel.app/]
+
 ResearchLens is a research-intelligence prototype built with React, TypeScript, Express, and MongoDB. The running preview opens in **demo mode**. Dashboard figures and all example papers, authors, projects, questions, graph relationships, and trends are fictional illustrations, not academic evidence. Academic search results are labeled by source.
 
 ## Run locally
