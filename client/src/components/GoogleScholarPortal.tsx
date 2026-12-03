@@ -31,6 +31,7 @@ interface SearchPaper {
   keywords: string[];
   publicationUrl: string;
   pdfUrl?: string;
+  pdfDownloadable?: boolean;
   openAccess: boolean;
   citationCount: number | null;
   referenceCount: number | null;
@@ -333,7 +334,7 @@ export default function GoogleScholarPortal({
                     )}
                     {(() => {
                       const pdfKey = String(paper.externalId || paper.DOI || paper.title);
-                      const downloadable = isPdfDownloadable ? isPdfDownloadable(paper) : Boolean(paper.pdfUrl || paper.publicationUrl || paper.DOI);
+                      const downloadable = isPdfDownloadable ? isPdfDownloadable(paper) : (typeof paper.pdfDownloadable === 'boolean' ? paper.pdfDownloadable : Boolean(paper.pdfUrl));
                       const saveState = savedKeys[pdfKey];
                       return (
                         <>

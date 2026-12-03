@@ -18,6 +18,7 @@ import { isDatabaseConnected } from '../Config/db.js';
 import citationRoutes from './citationRoutes.js';
 import researchGapRoutes from './researchGapRoutes.js';
 import { searchProvider, type Provider } from '../Integrations/providers.js';
+import { enrichAndVerifyPdfAvailability, extractHtmlPdfUrls, isPublicHttpUrl } from '../Integrations/pdfAvailability.js';
 import { getOpenAlexTrends, searchRecentOpenAlex } from '../Integrations/openAlex.js';
 import { searchRecentCrossref } from '../Integrations/crossref.js';
 import { importBody, paperTrendsQuery, searchPapersQuery } from './schemas.js';
@@ -1074,7 +1075,8 @@ router.get('/papers/search', wrap(async (req, res) => {
     openAccess: parsed.openAccess === 'true',
     topPublished: parsed.topPublished === 'true',
   });
-  return res.json({ provider: parsed.provider, ...result });
+  const verifiedResults = await enrichAndVerifyPdfAvailability(result.results);
+  return res.json({ provider: parsed.provider, ...result, results: verifiedResults });
 }));
 router.get('/papers/recent', wrap(async (req, res) => {
   const { days, perPage } = z.object({
@@ -1289,43 +1291,6 @@ router.delete('/papers/:id', requireDatabase, authenticate, wrap(async (req, res
   ]);
   return res.json({ ok: true });
 }));
-function isPublicHttpUrl(raw: string): boolean {
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
-    if (!host || host === 'localhost' || host === '::1' || host === '0.0.0.0') return false;
-    if (/^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return false;
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function extractHtmlPdfUrls(html: string, baseUrl: string): string[] {
-  const found: string[] = [];
-  const push = (raw?: string) => {
-    if (!raw) return;
-    try {
-      const resolved = new URL(raw.replace(/&amp;/g, '&').trim(), baseUrl).toString();
-      if (isPublicHttpUrl(resolved) && !found.includes(resolved)) found.push(resolved);
-    } catch {
-      // Ignore malformed URLs
-    }
-  };
-  const metaPatterns = [
-    /<meta[^>]+name=["']citation_pdf_url["'][^>]+content=["']([^"']+)["']/gi,
-    /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']citation_pdf_url["']/gi,
-  ];
-  for (const re of metaPatterns) {
-    for (const m of html.matchAll(re)) push(m[1]);
-  }
-  for (const m of html.matchAll(/<a[^>]+href=["']([^"']+(?:\.pdf(?:[?#][^"']*)?|\/pdf\/?[^"']*))["']/gi)) {
-    push(m[1]);
-    if (found.length >= 6) break;
-  }
-  return found;
-}
 
 router.get('/papers/download-pdf', authenticate, wrap(async (req, res) => {
   const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
