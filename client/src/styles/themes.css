@@ -35,7 +35,7 @@
 .app.theme-ocean .eyebrow { color: #85b8d8; }
 
 .appearance-options {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .appearance-option {
@@ -82,6 +82,10 @@
 .theme-preview-ocean b:first-child { background: #1d3042; }
 .theme-preview-ocean b:nth-child(2) { background: #8bc9ed; }
 .theme-preview-ocean b:last-child { background: #2c4355; }
+.theme-preview-cyber { background: #080B10; border-color: #263341; }
+.theme-preview-cyber b:first-child { background: #111923; }
+.theme-preview-cyber b:nth-child(2) { background: linear-gradient(110deg, #22D3EE, #3B82F6, #8B5CF6); }
+.theme-preview-cyber b:last-child { background: #19232E; }
 
 @media (max-width: 850px) {
   .appearance-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }

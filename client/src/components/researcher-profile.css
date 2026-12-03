@@ -60,6 +60,20 @@
   --rp-subtle: #8198aa;
   --rp-accent: #a8ddf5;
 }
+.app.theme-cyber .researcher-profile-page {
+  --rp-bg: #0D1117;
+  --rp-surface: #111923;
+  --rp-surface-2: #19232E;
+  --rp-raised: #1B2936;
+  --rp-hover: #213242;
+  --rp-active: rgba(34, 211, 238, 0.16);
+  --rp-border: #263341;
+  --rp-highlight: #8B5CF6;
+  --rp-text: #F1F5F9;
+  --rp-muted: #A3AFBF;
+  --rp-subtle: #718096;
+  --rp-accent: #22D3EE;
+}
 .researcher-profile-page :is(.research-profile-hero,.research-profile-card,.research-profile-activity,.research-profile-form-panel,.research-profile-stat,.research-profile-picture-row,.research-profile-toggle,.research-profile-preference-links>div,.research-profile-preference-links>label) {
   background: linear-gradient(145deg, var(--rp-surface-2), var(--rp-surface));
   border-color: var(--rp-border);

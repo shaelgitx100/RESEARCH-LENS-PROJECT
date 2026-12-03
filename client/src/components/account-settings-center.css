@@ -82,6 +82,35 @@
   --nm-danger-rim: rgba(242, 164, 156, 0.24);
 }
 
+.app.theme-cyber .account-center {
+  --nm-bg: #0D1117;
+  --nm-surface-hi: #19232E;
+  --nm-surface-lo: #080B10;
+  --nm-inset-bg: #080B10;
+  --nm-light: rgba(38, 51, 65, 0.44);
+  --nm-dark: rgba(2, 6, 12, 0.92);
+  --nm-rim: rgba(34, 211, 238, 0.14);
+  --nm-rim-strong: rgba(34, 211, 238, 0.34);
+  --nm-text: #F1F5F9;
+  --nm-muted: #A3AFBF;
+  --nm-subtle: #718096;
+  --nm-accent: #22D3EE;
+  --nm-accent-deep: #3B82F6;
+  --nm-accent-ink: #080B10;
+  --nm-accent-glow: rgba(34, 211, 238, 0.28);
+  --nm-green: #34D399;
+  --nm-neon: #22D3EE;
+  --nm-neon-mid: #3B82F6;
+  --nm-neon-core: rgba(13, 17, 23, 0.94);
+  --nm-neon-stroke: #67E8F9;
+  --nm-neon-bloom: rgba(34, 211, 238, 0.46);
+  --nm-neon-soft: rgba(139, 92, 246, 0.16);
+  --nm-nav-icon-idle: #718096;
+  --nm-danger: #FB7185;
+  --nm-danger-bg: #231219;
+  --nm-danger-rim: rgba(251, 113, 133, 0.28);
+}
+
 .app.theme-light .account-center {
   --nm-bg: #e7ede7;
   --nm-surface-hi: #eff5ef;

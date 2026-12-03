@@ -1,6 +1,7 @@
 @import './variables.css';
 @import '../style.css';
 @import './themes.css';
+@import './cyber-dark.css';
 
 button, input, textarea, select { font: inherit; }
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 3px; }

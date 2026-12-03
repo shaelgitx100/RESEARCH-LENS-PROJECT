@@ -12,7 +12,7 @@ export const resetBody = z.object({ token: z.string().length(64).regex(/^[a-f0-9
 export const profileBody = z.object({
   name: str(80).min(2).optional(), institution: str(120).optional(), bio: str(500).optional(),
   preferences: z.object({
-    theme: z.enum(['dark', 'light', 'forest', 'ocean']).optional(),
+    theme: z.enum(['dark', 'light', 'forest', 'ocean', 'cyber']).optional(),
     notifications: z.record(z.string(), z.boolean()).optional(),
     research: z.object({ defaultDomain: str(80).optional(), defaultProvider: z.enum(['openalex', 'crossref', 'semanticscholar', 'arxiv', 'core', 'pubmed', 'doaj']).optional(), minPapersForGaps: z.number().int().min(2).max(20).optional() }).optional(),
   }).optional(),

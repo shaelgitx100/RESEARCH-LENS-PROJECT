@@ -158,7 +158,7 @@ const profileSchema = z.object({
     researchNotifications: z.boolean().optional(),
   }).optional(),
   preferences: z.object({
-    theme: z.enum(['dark', 'light', 'forest', 'ocean']).optional(),
+    theme: z.enum(['dark', 'light', 'forest', 'ocean', 'cyber']).optional(),
     notifications: z.record(z.string(), z.boolean()).optional(),
     research: z.object({ minPapersForGaps: z.number().int().min(2).max(20).optional(), citationStyle: z.enum(['APA', 'MLA', 'Chicago']).optional() }).optional(),
   }).optional(),

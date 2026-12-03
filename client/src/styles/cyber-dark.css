@@ -1,0 +1,527 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   ResearchLens — Cyber Dark ("Cyber Research") Design System
+   Balanced Modern Editorial + SaaS Intelligence Interface
+   Tokens: Void #080B10 | Bg #0D1117 | Surface #111923 | Elevated #19232E
+   Accents: Electric Cyan #22D3EE | Electric Blue #3B82F6 | Violet #8B5CF6
+   Typography: Inter (UI) + Source Serif 4 (Editorial Headings & Reading)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.app.theme-cyber {
+  color-scheme: dark;
+
+  /* Core Surface & Background Tokens */
+  --cyber-void: #080B10;
+  --bg: #0D1117;
+  --side: #080B10;
+  --panel: #111923;
+  --panel2: #19232E;
+  --cyber-hover: #1B2936;
+
+  /* Border Tokens */
+  --border: #263341;
+  --cyber-border-subtle: #1B2733;
+
+  /* Typography Tokens */
+  --text: #F1F5F9;
+  --muted: #A3AFBF;
+  --subtle: #718096;
+
+  /* Brand & Semantic Tokens */
+  --accent: #22D3EE;
+  --cyber-blue: #3B82F6;
+  --cyber-violet: #8B5CF6;
+  --cyber-success: #34D399;
+  --cyber-warning: #FBBF24;
+  --cyber-error: #FB7185;
+  --cyber-info: #38BDF8;
+  --cyber-ai: #A78BFA;
+
+  /* Gradients */
+  --cyber-gradient: linear-gradient(110deg, #22D3EE 0%, #3B82F6 55%, #8B5CF6 100%);
+  --cyber-panel-gradient: linear-gradient(145deg, rgba(19, 26, 35, 0.96), rgba(13, 17, 23, 0.98));
+
+  /* Global Root Aliases */
+  --rl-bg: #0D1117;
+  --rl-panel: #111923;
+  --rl-border: #263341;
+  --rl-text: #F1F5F9;
+  --rl-muted: #A3AFBF;
+  --rl-accent: #22D3EE;
+  --rl-radius: 14px;
+
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(60% 42% at 85% 0%, rgba(34, 211, 238, 0.06), transparent 65%),
+    radial-gradient(50% 40% at 15% 100%, rgba(139, 92, 246, 0.055), transparent 65%);
+  color: var(--text);
+}
+
+.app.theme-cyber :is(button, a, input, textarea, select):focus-visible {
+  outline: 2px solid #22D3EE;
+  outline-offset: 2px;
+}
+
+/* ── Editorial + Interface Typography ── */
+.app.theme-cyber .page-heading h1,
+.app.theme-cyber .discovery-hero > h2,
+.app.theme-cyber .compare-header h2,
+.app.theme-cyber .ls-theme-heading h2,
+.app.theme-cyber .account-center-heading h1,
+.app.theme-cyber .research-profile-heading h1 {
+  font-family: "Source Serif 4", Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: #F1F5F9;
+}
+
+.app.theme-cyber .heading-period {
+  color: #22D3EE;
+}
+
+.app.theme-cyber .section-kicker,
+.app.theme-cyber .eyebrow,
+.app.theme-cyber .discovery-eyebrow {
+  color: #22D3EE;
+  letter-spacing: 0.11em;
+}
+
+.app.theme-cyber .live-dot {
+  background: #22D3EE;
+  box-shadow: 0 0 10px rgba(34, 211, 238, 0.72);
+}
+
+/* ── Brand & Sidebar Shell ── */
+.app.theme-cyber .sidebar {
+  background: var(--cyber-void);
+  border-right: 1px solid var(--cyber-border-subtle);
+}
+
+.app.theme-cyber .brand-accent,
+.app.theme-cyber .brand-mark span {
+  color: #22D3EE;
+  border-color: #22D3EE;
+}
+
+.app.theme-cyber .brand-mark span:nth-child(2) {
+  background: #22D3EE;
+}
+
+.app.theme-cyber .workspace-switch {
+  background: #111923;
+  border: 1px solid var(--cyber-border-subtle);
+  border-radius: 12px;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.app.theme-cyber .workspace-switch:hover:not(:disabled) {
+  background: var(--panel2);
+  border-color: rgba(34, 211, 238, 0.35);
+}
+
+.app.theme-cyber .workspace-icon {
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.18), rgba(59, 130, 246, 0.18));
+  color: #22D3EE;
+  border: 1px solid rgba(34, 211, 238, 0.28);
+}
+
+.app.theme-cyber .nav-heading {
+  color: var(--subtle);
+  letter-spacing: 0.1em;
+}
+
+.app.theme-cyber .nav-item {
+  position: relative;
+  border-radius: 10px;
+  color: var(--muted);
+  border: 1px solid transparent;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.app.theme-cyber .nav-item:hover {
+  background: rgba(27, 41, 54, 0.75);
+  color: #F1F5F9;
+}
+
+.app.theme-cyber .nav-item.active {
+  background: rgba(34, 211, 238, 0.1);
+  border-color: rgba(34, 211, 238, 0.28);
+  color: #F1F5F9;
+  font-weight: 600;
+}
+
+.app.theme-cyber .nav-item.active svg {
+  color: #22D3EE;
+}
+
+.app.theme-cyber .nav-count {
+  background: rgba(167, 139, 250, 0.16);
+  color: #A78BFA;
+  border: 1px solid rgba(167, 139, 250, 0.28);
+}
+
+.app.theme-cyber .profile {
+  border-top: 1px solid var(--cyber-border-subtle);
+}
+
+.app.theme-cyber .avatar,
+.app.theme-cyber .top-avatar {
+  background: linear-gradient(135deg, #22D3EE, #3B82F6);
+  color: #080B10;
+  font-weight: 700;
+}
+
+/* ── Main Content Container & Cards ── */
+.app.theme-cyber .content {
+  max-width: 1600px;
+}
+
+.app.theme-cyber .panel,
+.app.theme-cyber .metric,
+.app.theme-cyber .gap-card,
+.app.theme-cyber .result-card,
+.app.theme-cyber .project-card,
+.app.theme-cyber .deep-section,
+.app.theme-cyber .insight-card,
+.app.theme-cyber .compare-attribute-card,
+.app.theme-cyber .gap-insight-card,
+.app.theme-cyber .compare-side-card,
+.app.theme-cyber .chart-card,
+.app.theme-cyber .report-preview,
+.app.theme-cyber .export-actions {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.app.theme-cyber .panel:hover,
+.app.theme-cyber .metric:hover,
+.app.theme-cyber .result-card:hover,
+.app.theme-cyber .project-card:hover,
+.app.theme-cyber .gap-card:hover {
+  border-color: #324456;
+}
+
+/* ── Buttons ── */
+.app.theme-cyber .button.primary {
+  background: var(--cyber-gradient);
+  color: #080B10;
+  font-weight: 700;
+  border: 1px solid rgba(34, 211, 238, 0.4);
+  box-shadow: 0 6px 20px rgba(34, 211, 238, 0.2);
+}
+
+.app.theme-cyber .button.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow: 0 8px 26px rgba(59, 130, 246, 0.32);
+}
+
+.app.theme-cyber .button.secondary {
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  color: #F1F5F9;
+}
+
+.app.theme-cyber .button.secondary:hover:not(:disabled) {
+  background: var(--cyber-hover);
+  border-color: rgba(34, 211, 238, 0.45);
+}
+
+.app.theme-cyber .text-link {
+  color: #22D3EE;
+}
+
+.app.theme-cyber .text-link:hover {
+  color: #67E8F9;
+}
+
+/* ── Inputs & Controls ── */
+.app.theme-cyber input:not([type='checkbox']):not([type='radio']),
+.app.theme-cyber textarea,
+.app.theme-cyber select,
+.app.theme-cyber .account-select,
+.app.theme-cyber .current-project-picker select {
+  background-color: var(--panel2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.app.theme-cyber input:not([type='checkbox']):not([type='radio']):hover,
+.app.theme-cyber textarea:hover,
+.app.theme-cyber select:hover {
+  border-color: #384B5E;
+}
+
+.app.theme-cyber input:not([type='checkbox']):not([type='radio']):focus,
+.app.theme-cyber textarea:focus,
+.app.theme-cyber select:focus {
+  border-color: #22D3EE;
+}
+
+/* ── Dashboard Hero & Metrics ── */
+.app.theme-cyber .content > .page-heading:not(.sub-heading) {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background:
+    radial-gradient(70% 120% at 88% 0%, rgba(34, 211, 238, 0.14), transparent 65%),
+    radial-gradient(55% 95% at 15% 100%, rgba(139, 92, 246, 0.12), transparent 65%),
+    linear-gradient(145deg, rgba(19, 26, 35, 0.96), rgba(13, 17, 23, 0.98));
+  box-shadow: 0 20px 60px rgba(4, 7, 12, 0.55);
+}
+
+.app.theme-cyber .metric-icon {
+  background: rgba(34, 211, 238, 0.12);
+  color: #22D3EE;
+  border: 1px solid rgba(34, 211, 238, 0.22);
+}
+
+.app.theme-cyber .metric-icon.highlight {
+  background: rgba(167, 139, 250, 0.14);
+  color: #A78BFA;
+  border: 1px solid rgba(167, 139, 250, 0.28);
+}
+
+.app.theme-cyber .research-gap-empty-state {
+  border-color: rgba(139, 92, 246, 0.35);
+  background: var(--cyber-panel-gradient);
+}
+
+/* ── Paper Discovery ── */
+.app.theme-cyber .discovery-hero {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse at 92% 0%, rgba(34, 211, 238, 0.14), transparent 44%),
+    radial-gradient(ellipse at 12% 100%, rgba(139, 92, 246, 0.1), transparent 46%),
+    var(--cyber-panel-gradient);
+}
+
+.app.theme-cyber .discovery-hero > h2 em {
+  background: var(--cyber-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.app.theme-cyber .provider-card {
+  background: rgba(17, 25, 35, 0.85);
+  border-color: var(--border);
+}
+
+.app.theme-cyber .provider-card:hover {
+  background: var(--cyber-hover);
+  border-color: rgba(34, 211, 238, 0.45);
+}
+
+.app.theme-cyber .provider-card.selected {
+  border-color: #22D3EE;
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.14), rgba(59, 130, 246, 0.08));
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.25), 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.app.theme-cyber .provider-card.selected .provider-check {
+  border-color: #22D3EE;
+  background: #22D3EE;
+  color: #080B10;
+}
+
+.app.theme-cyber .discovery-categories,
+.app.theme-cyber .discovery-controls {
+  background: rgba(8, 11, 16, 0.72);
+  border-color: var(--border);
+}
+
+.app.theme-cyber .discovery-search {
+  background: #0D1117;
+  border-color: var(--border);
+}
+
+.app.theme-cyber .discovery-category-tab,
+.app.theme-cyber .discovery-topic-chip {
+  background: #111923;
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+.app.theme-cyber .discovery-category-tab:hover,
+.app.theme-cyber .discovery-topic-chip:hover {
+  background: var(--cyber-hover);
+  border-color: rgba(34, 211, 238, 0.48);
+  color: #F1F5F9;
+}
+
+.app.theme-cyber .discovery-category-tab.active,
+.app.theme-cyber .discovery-topic-chip.active {
+  background: rgba(34, 211, 238, 0.14);
+  border-color: #22D3EE;
+  color: #E0F2FE;
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.2);
+}
+
+.app.theme-cyber .discovery-topic-clear {
+  color: #22D3EE;
+}
+
+.app.theme-cyber .discovery-refresh-aura {
+  background: conic-gradient(from var(--refresh-angle, 0deg), #22D3EE, #3B82F6, #8B5CF6, #22D3EE);
+}
+
+.app.theme-cyber .discovery-refresh-inner {
+  background: linear-gradient(135deg, #111923, #080B10);
+  color: #F1F5F9;
+}
+
+.app.theme-cyber .discovery-refresh-icon-wrap {
+  background: rgba(34, 211, 238, 0.14);
+  color: #22D3EE;
+}
+
+.app.theme-cyber .discovery-refresh-spark {
+  color: #A78BFA;
+}
+
+.app.theme-cyber .discovery-save-button.saved,
+.app.theme-cyber .discovery-save-button.alreadySaved {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.14);
+  color: #6EE7B7;
+}
+
+.app.theme-cyber .pdf-status-badge.is-available {
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.1);
+  color: #34D399;
+}
+
+.app.theme-cyber .pdf-status-badge.is-unavailable {
+  border-color: rgba(251, 113, 133, 0.32);
+  background: rgba(251, 113, 133, 0.08);
+  color: #FB7185;
+}
+
+/* ── AI Intelligence, Paper Analysis & Gap Discovery ── */
+.app.theme-cyber .deep-analysis-head {
+  background:
+    radial-gradient(60% 100% at 100% 0%, rgba(139, 92, 246, 0.16), transparent 65%),
+    var(--cyber-panel-gradient);
+  border-color: rgba(139, 92, 246, 0.35);
+}
+
+.app.theme-cyber .confidence-pill,
+.app.theme-cyber .gap-card .category {
+  background: rgba(167, 139, 250, 0.14);
+  border: 1px solid rgba(167, 139, 250, 0.34);
+  color: #C4B5FD;
+}
+
+.app.theme-cyber .gap-highlight {
+  border-color: rgba(139, 92, 246, 0.42);
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(17, 25, 35, 0.96));
+}
+
+.app.theme-cyber .ai-feature-result blockquote {
+  border-left-color: #A78BFA;
+  background: #0D1117;
+}
+
+.app.theme-cyber .paper-reader {
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: 15px;
+  line-height: 1.78;
+  background: #0D1117;
+  border: 1px solid var(--cyber-border-subtle);
+  color: #E2E8F0;
+}
+
+.app.theme-cyber .upload-zone {
+  border-color: var(--border);
+  background: rgba(17, 25, 35, 0.72);
+}
+
+.app.theme-cyber .upload-zone:hover {
+  border-color: #22D3EE;
+  background: rgba(34, 211, 238, 0.06);
+}
+
+/* ── Compare Literature ── */
+.app.theme-cyber .compare-shell {
+  background: var(--cyber-panel-gradient);
+  border-color: var(--border);
+}
+
+.app.theme-cyber .compare-pick.selected {
+  border-color: #22D3EE;
+  background: rgba(34, 211, 238, 0.1);
+}
+
+.app.theme-cyber .compare-pick:hover {
+  border-color: rgba(34, 211, 238, 0.45);
+  background: var(--cyber-hover);
+}
+
+.app.theme-cyber .compare-tabs button.active {
+  background: rgba(34, 211, 238, 0.12);
+  border-color: rgba(34, 211, 238, 0.38);
+  color: #F1F5F9;
+}
+
+.app.theme-cyber .compare-table-row.compare-row-header .compare-row-label,
+.app.theme-cyber .compare-table-row.compare-row-header .compare-paper-header {
+  background: rgba(34, 211, 238, 0.08);
+}
+
+/* ── Citation Network ── */
+.app.theme-cyber .citation-canvas,
+.app.theme-cyber .citation-network-canvas {
+  background-color: var(--cyber-void);
+  border-color: var(--border);
+}
+
+/* ── Academic Editor & Literature Synthesis (Distraction-Free Dark Surface) ── */
+.app.theme-cyber .notebook-shell,
+.app.theme-cyber .notebook-editor,
+.app.theme-cyber .ls-shell {
+  background: #0D1117;
+  border-color: var(--cyber-border-subtle);
+}
+
+.app.theme-cyber .notebook-editor textarea,
+.app.theme-cyber .notebook-editor [contenteditable='true'] {
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: 16px;
+  line-height: 1.8;
+  color: #F1F5F9;
+}
+
+/* ── Glassmorphic Overlays, Modals, Menus & Notifications ── */
+.app.theme-cyber .modal,
+.app.theme-cyber .search-dialog,
+.app.theme-cyber .workspace-menu,
+.app.theme-cyber .account-menu,
+.app.theme-cyber .profile-dropdown,
+.app.theme-cyber .notification-pop {
+  background: rgba(17, 25, 35, 0.9);
+  border: 1px solid var(--border);
+  box-shadow: 0 24px 64px rgba(2, 6, 12, 0.72), 0 0 0 1px rgba(34, 211, 238, 0.08);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+}
+
+.app.theme-cyber .alert {
+  border-color: rgba(251, 113, 133, 0.38);
+  background: rgba(251, 113, 133, 0.1);
+  color: #FDA4AF;
+}
+
+.app.theme-cyber .notice {
+  border-color: rgba(56, 189, 248, 0.28);
+  background: rgba(56, 189, 248, 0.07);
+  color: #BAE6FD;
+}
+
+.app.theme-cyber .toast {
+  background: #111923;
+  border: 1px solid rgba(52, 211, 153, 0.42);
+  color: #34D399;
+}
