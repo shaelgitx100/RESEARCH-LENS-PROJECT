@@ -1,6 +1,6 @@
 import { getJson } from './http.js';
 import type { PaperRecord, SearchParams, SearchResult } from './types.js';
-type Work = { id: string; doi?: string; title?: string; publication_year?: number; publication_date?: string; authorships?: Array<{ author?: { display_name?: string }; institutions?: Array<{ display_name?: string }> }>; abstract_inverted_index?: Record<string, number[]>; primary_location?: { landing_page_url?: string; pdf_url?: string; source?: { display_name?: string; type?: string } }; open_access?: { is_oa?: boolean; oa_url?: string }; cited_by_count?: number; referenced_works?: string[]; type?: string; keywords?: Array<{ display_name?: string }>; topics?: Array<{ display_name?: string }>; concepts?: Array<{ display_name?: string }> };
+type Work = { id: string; doi?: string; title?: string; publication_year?: number; publication_date?: string; authorships?: Array<{ author?: { display_name?: string }; institutions?: Array<{ display_name?: string }> }>; abstract_inverted_index?: Record<string, number[]>; primary_location?: { landing_page_url?: string; pdf_url?: string; source?: { display_name?: string; type?: string } }; best_oa_location?: { pdf_url?: string }; locations?: Array<{ pdf_url?: string }>; open_access?: { is_oa?: boolean; oa_url?: string }; cited_by_count?: number; referenced_works?: string[]; type?: string; keywords?: Array<{ display_name?: string }>; topics?: Array<{ display_name?: string }>; concepts?: Array<{ display_name?: string }> };
 type OpenAlexResponse = { results?: Work[]; meta?: { count?: number }; group_by?: Array<{ key?: string; count?: number }> };
 function abstract(index?: Record<string, number[]>): string { const words: string[] = []; for (const [word, positions] of Object.entries(index || {})) for (const p of positions) words[p] = word; return words.join(' '); }
 function toPaperRecord(w: Work): PaperRecord {
@@ -30,7 +30,7 @@ function toPaperRecord(w: Work): PaperRecord {
     externalId: w.id,
     keywords: [...(w.keywords || []), ...(w.topics || []), ...(w.concepts || [])].map((k) => k.display_name || '').filter(Boolean).slice(0, 30),
     publicationUrl: w.primary_location?.landing_page_url || w.doi || w.id,
-    pdfUrl: w.primary_location?.pdf_url || (w.open_access?.is_oa ? w.open_access?.oa_url : undefined),
+    pdfUrl: w.best_oa_location?.pdf_url || w.primary_location?.pdf_url || w.locations?.find((l) => l.pdf_url)?.pdf_url || (w.open_access?.is_oa ? w.open_access?.oa_url : undefined),
     openAccess: !!w.open_access?.is_oa,
     citationCount,
     referenceCount: w.referenced_works?.length ?? null,

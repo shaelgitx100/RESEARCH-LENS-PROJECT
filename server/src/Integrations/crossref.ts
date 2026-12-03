@@ -1,6 +1,6 @@
 import { getJson } from './http.js';
 import type { PaperRecord, SearchParams, SearchResult } from './types.js';
-type Work = { DOI?: string; title?: string[]; author?: Array<{ given?: string; family?: string }>; abstract?: string; published?: { 'date-parts'?: number[][] }; 'published-online'?: { 'date-parts'?: number[][] }; 'published-print'?: { 'date-parts'?: number[][] }; 'container-title'?: string[]; URL?: string; type?: string; reference?: Array<{ DOI?: string }>; 'is-referenced-by-count'?: number };
+type Work = { DOI?: string; title?: string[]; author?: Array<{ given?: string; family?: string }>; abstract?: string; published?: { 'date-parts'?: number[][] }; 'published-online'?: { 'date-parts'?: number[][] }; 'published-print'?: { 'date-parts'?: number[][] }; 'container-title'?: string[]; URL?: string; type?: string; link?: Array<{ URL?: string; 'content-type'?: string }>; reference?: Array<{ DOI?: string }>; 'is-referenced-by-count'?: number };
 function crossrefPublicationDate(work: Work): string | undefined {
   const parts = work['published-online']?.['date-parts']?.[0]
     || work.published?.['date-parts']?.[0]
@@ -39,7 +39,8 @@ const toRecord = (w: Work): PaperRecord => {
     externalId: w.DOI || w.URL || '',
     keywords: [],
     publicationUrl: w.URL || (w.DOI ? `https://doi.org/${w.DOI}` : ''),
-    openAccess: false,
+    pdfUrl: w.link?.find((l) => /pdf/i.test(l['content-type'] || '') || /\.pdf(?:$|\?)/i.test(l.URL || ''))?.URL,
+    openAccess: Boolean(w.link?.some((l) => /pdf/i.test(l['content-type'] || '') || /\.pdf(?:$|\?)/i.test(l.URL || ''))),
     citationCount,
     referenceCount: w.reference?.length ?? null,
     referencedWorks: (w.reference || []).map((r) => r.DOI || '').filter(Boolean),

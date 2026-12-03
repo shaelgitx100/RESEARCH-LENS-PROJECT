@@ -1302,41 +1302,110 @@ function isPublicHttpUrl(raw: string): boolean {
   }
 }
 
+function extractHtmlPdfUrls(html: string, baseUrl: string): string[] {
+  const found: string[] = [];
+  const push = (raw?: string) => {
+    if (!raw) return;
+    try {
+      const resolved = new URL(raw.replace(/&amp;/g, '&').trim(), baseUrl).toString();
+      if (isPublicHttpUrl(resolved) && !found.includes(resolved)) found.push(resolved);
+    } catch {
+      // Ignore malformed URLs
+    }
+  };
+  const metaPatterns = [
+    /<meta[^>]+name=["']citation_pdf_url["'][^>]+content=["']([^"']+)["']/gi,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']citation_pdf_url["']/gi,
+  ];
+  for (const re of metaPatterns) {
+    for (const m of html.matchAll(re)) push(m[1]);
+  }
+  for (const m of html.matchAll(/<a[^>]+href=["']([^"']+(?:\.pdf(?:[?#][^"']*)?|\/pdf\/?[^"']*))["']/gi)) {
+    push(m[1]);
+    if (found.length >= 6) break;
+  }
+  return found;
+}
+
 router.get('/papers/download-pdf', authenticate, wrap(async (req, res) => {
   const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
   const doi = typeof req.query.doi === 'string' ? normalizeDoi(req.query.doi.trim()) : '';
   const title = typeof req.query.title === 'string' ? req.query.title.trim() : 'research-paper';
 
   const candidates: string[] = [];
-  if (rawUrl && isPublicHttpUrl(rawUrl)) candidates.push(rawUrl);
+  const addCandidate = (u?: string | null) => {
+    if (u && isPublicHttpUrl(u) && !candidates.includes(u)) candidates.push(u);
+  };
+  if (rawUrl) {
+    addCandidate(rawUrl);
+    const arxivMatch = rawUrl.match(/^https?:\/\/arxiv\.org\/abs\/([^?#]+)/i);
+    if (arxivMatch?.[1]) addCandidate(`https://arxiv.org/pdf/${arxivMatch[1]}.pdf`);
+  }
 
-  // If a DOI is present, also check OpenAlex for a direct open-access PDF URL as fallback.
+  // If a DOI is present, resolve open-access PDF URLs in parallel from OpenAlex, Unpaywall, and Semantic Scholar.
   if (doi) {
-    try {
-      const oaRes = await fetch(`https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`, {
+    const politeEmail = (process.env.OPENALEX_EMAIL || process.env.ADMIN_EMAIL || process.env.EMAIL_FROM || 'support@researchlens.app').trim();
+    const [oaResult, unpaywallResult, s2Result] = await Promise.allSettled([
+      fetch(`https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`, {
         headers: { Accept: 'application/json', 'User-Agent': 'ResearchLens/1.0' },
-        signal: AbortSignal.timeout(6000),
-      });
-      if (oaRes.ok) {
-        const oaWork = (await oaRes.json()) as { primary_location?: { pdf_url?: string }; open_access?: { oa_url?: string } };
-        const oaPdf = oaWork.primary_location?.pdf_url || oaWork.open_access?.oa_url;
-        if (oaPdf && isPublicHttpUrl(oaPdf) && !candidates.includes(oaPdf)) {
-          candidates.push(oaPdf);
-        }
-      }
-    } catch {
-      // Ignore OpenAlex lookup failure and proceed with provided candidate URL.
+        signal: AbortSignal.timeout(5000),
+      }).then((r) => (r.ok ? r.json() : null)),
+      fetch(`https://api.unpaywall.org/v2/${encodeURIComponent(doi)}?email=${encodeURIComponent(politeEmail)}`, {
+        headers: { Accept: 'application/json', 'User-Agent': 'ResearchLens/1.0' },
+        signal: AbortSignal.timeout(5000),
+      }).then((r) => (r.ok ? r.json() : null)),
+      fetch(`https://api.semanticscholar.org/graph/v1/paper/DOI:${encodeURIComponent(doi)}?fields=openAccessPdf`, {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'ResearchLens/1.0',
+          ...(process.env.SEMANTIC_SCHOLAR_API_KEY ? { 'x-api-key': process.env.SEMANTIC_SCHOLAR_API_KEY } : {}),
+        },
+        signal: AbortSignal.timeout(5000),
+      }).then((r) => (r.ok ? r.json() : null)),
+    ]);
+
+    if (oaResult.status === 'fulfilled' && oaResult.value) {
+      const w = oaResult.value as {
+        best_oa_location?: { pdf_url?: string };
+        primary_location?: { pdf_url?: string };
+        locations?: Array<{ pdf_url?: string }>;
+        open_access?: { oa_url?: string };
+      };
+      addCandidate(w.best_oa_location?.pdf_url);
+      addCandidate(w.primary_location?.pdf_url);
+      addCandidate(w.locations?.find((l) => l.pdf_url)?.pdf_url);
+      addCandidate(w.open_access?.oa_url);
     }
+    if (unpaywallResult.status === 'fulfilled' && unpaywallResult.value) {
+      const u = unpaywallResult.value as {
+        best_oa_location?: { url_for_pdf?: string };
+        oa_locations?: Array<{ url_for_pdf?: string }>;
+      };
+      addCandidate(u.best_oa_location?.url_for_pdf);
+      addCandidate(u.oa_locations?.find((l) => l.url_for_pdf)?.url_for_pdf);
+    }
+    if (s2Result.status === 'fulfilled' && s2Result.value) {
+      const s = s2Result.value as { openAccessPdf?: { url?: string } };
+      addCandidate(s.openAccessPdf?.url);
+    }
+    addCandidate(`https://doi.org/${doi}`);
   }
 
   if (!candidates.length) {
     return res.status(400).json({ error: 'No valid external PDF or source URL was provided for this paper.' });
   }
 
-  for (const target of candidates) {
+  const visited = new Set<string>();
+  for (let i = 0; i < candidates.length && i < 12; i += 1) {
+    const target = candidates[i];
+    if (visited.has(target)) continue;
+    visited.add(target);
     try {
       const response = await fetch(target, {
-        headers: { Accept: 'application/pdf,*/*', 'User-Agent': 'ResearchLens/1.0' },
+        headers: {
+          Accept: 'application/pdf,text/html;q=0.9,*/*;q=0.8',
+          'User-Agent': 'Mozilla/5.0 (compatible; ResearchLens/1.0; +https://researchlens.app)',
+        },
         redirect: 'follow',
         signal: AbortSignal.timeout(15000),
       });
@@ -1347,15 +1416,20 @@ router.get('/papers/download-pdf', authenticate, wrap(async (req, res) => {
       const buffer = Buffer.from(arrayBuf);
       const isPdfMagic = buffer.subarray(0, 5).toString('ascii') === '%PDF-';
 
-      if (!contentType.includes('application/pdf') && !isPdfMagic) {
-        continue;
+      if (contentType.includes('application/pdf') || isPdfMagic) {
+        const safeName = title.replace(/[^a-z0-9._-]+/gi, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'research-paper';
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="${safeName}.pdf"`);
+        res.setHeader('Cache-Control', 'private, no-store');
+        return res.send(buffer);
       }
 
-      const safeName = title.replace(/[^a-z0-9._-]+/gi, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'research-paper';
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="${safeName}.pdf"`);
-      res.setHeader('Cache-Control', 'private, no-store');
-      return res.send(buffer);
+      if (contentType.includes('text/html') && candidates.length < 12) {
+        const html = buffer.subarray(0, 250000).toString('utf8');
+        for (const extracted of extractHtmlPdfUrls(html, response.url || target)) {
+          addCandidate(extracted);
+        }
+      }
     } catch {
       // Try next candidate URL
     }

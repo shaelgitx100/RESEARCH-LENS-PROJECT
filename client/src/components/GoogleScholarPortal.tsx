@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowUpRight, BookOpen, Bookmark, Check, ChevronDown, Clock3, ExternalLink,
   FileText, Loader2, Search, Users, X, Calendar, Quote, Download,
@@ -62,6 +62,9 @@ export default function GoogleScholarPortal({
   downloadingPdfKey = '',
 }: GoogleScholarPortalProps) {
   const [query, setQuery] = useState(initialQuery);
+  useEffect(() => {
+    if (initialQuery) setQuery(initialQuery);
+  }, [initialQuery]);
   const [language, setLanguage] = useState('en');
   const [yearFrom, setYearFrom] = useState('');
   const [yearTo, setYearTo] = useState('');
@@ -330,7 +333,7 @@ export default function GoogleScholarPortal({
                     )}
                     {(() => {
                       const pdfKey = String(paper.externalId || paper.DOI || paper.title);
-                      const downloadable = isPdfDownloadable ? isPdfDownloadable(paper) : Boolean(paper.pdfUrl);
+                      const downloadable = isPdfDownloadable ? isPdfDownloadable(paper) : Boolean(paper.pdfUrl || paper.publicationUrl || paper.DOI);
                       const saveState = savedKeys[pdfKey];
                       return (
                         <>
