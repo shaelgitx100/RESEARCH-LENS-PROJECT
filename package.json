@@ -18,6 +18,7 @@
     "@types/multer": "^2.3.0",
     "@vitejs/plugin-react": "^4.3.4",
     "bcryptjs": "^2.4.3",
+    "clsx": "^2.1.1",
     "concurrently": "^9.0.1",
     "cors": "^2.8.5",
     "docx": "^9.15.4",
@@ -29,6 +30,7 @@
     "lucide-react": "^0.468.0",
     "mongodb": "^7.9.1",
     "mongoose": "^9.13.0",
+    "motion": "^14.14.0",
     "multer": "^2.5.0",
     "nodemailer": "^10.6.1",
     "ogl": "^1.0.11",
@@ -37,6 +39,7 @@
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.30.6",
     "recharts": "^2.15.0",
+    "tailwind-merge": "^3.7.3",
     "tsx": "^4.19.2",
     "vite": "^6.0.5",
     "zod": "^4.6.7"
