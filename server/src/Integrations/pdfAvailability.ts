@@ -64,12 +64,19 @@ async function readBoundedBytes(body: ReadableStream<Uint8Array> | null, maxByte
   return Buffer.concat(chunks).subarray(0, maxBytes);
 }
 
+type ProbeResult =
+  | { status: 'pdf'; pdfUrl: string }
+  | { status: 'blocked'; pdfUrl: string }
+  | { status: 'dead' }
+  | { status: 'none' };
+
 async function probePdfCandidate(
   url: string,
+  isKnownOaCandidate: boolean,
   depth = 0,
   visited = new Set<string>(),
-): Promise<string | undefined> {
-  if (!isPublicHttpUrl(url) || visited.has(url)) return undefined;
+): Promise<ProbeResult> {
+  if (!isPublicHttpUrl(url) || visited.has(url)) return { status: 'none' };
   visited.add(url);
 
   const attemptFetch = async (useRange: boolean) => {
@@ -91,9 +98,17 @@ async function probePdfCandidate(
       await res.body?.cancel().catch(() => {});
       res = await attemptFetch(false);
     }
+    if (res.status === 404 || res.status === 410) {
+      await res.body?.cancel().catch(() => {});
+      return { status: 'dead' };
+    }
+    if (res.status === 401 || res.status === 403 || res.status === 429) {
+      await res.body?.cancel().catch(() => {});
+      return isKnownOaCandidate ? { status: 'blocked', pdfUrl: url } : { status: 'none' };
+    }
     if (!res.ok) {
       await res.body?.cancel().catch(() => {});
-      return undefined;
+      return { status: 'none' };
     }
 
     const finalUrl = res.url && isPublicHttpUrl(res.url) ? res.url : url;
@@ -103,28 +118,35 @@ async function probePdfCandidate(
       const head = await readBoundedBytes(res.body, 1024);
       const textStart = head.subarray(0, 64).toString('utf8').trimStart();
       if (head.subarray(0, 5).toString('ascii') === '%PDF-' || (!textStart.startsWith('<!') && !textStart.startsWith('<html'))) {
-        return finalUrl;
+        return { status: 'pdf', pdfUrl: finalUrl };
       }
-      return undefined;
+      return isKnownOaCandidate ? { status: 'blocked', pdfUrl: finalUrl } : { status: 'none' };
     }
 
-    if (contentType.includes('text/html') && depth === 0) {
+    if (contentType.includes('text/html')) {
       const htmlBuf = await readBoundedBytes(res.body, 140000);
-      if (htmlBuf.subarray(0, 5).toString('ascii') === '%PDF-') return finalUrl;
-      const html = htmlBuf.toString('utf8');
-      const extracted = extractHtmlPdfUrls(html, finalUrl).slice(0, 3);
-      for (const nextUrl of extracted) {
-        const verified = await probePdfCandidate(nextUrl, 1, visited);
-        if (verified) return verified;
+      if (htmlBuf.subarray(0, 5).toString('ascii') === '%PDF-') return { status: 'pdf', pdfUrl: finalUrl };
+      if (depth === 0) {
+        const html = htmlBuf.toString('utf8');
+        const extracted = extractHtmlPdfUrls(html, finalUrl).slice(0, 3);
+        for (const nextUrl of extracted) {
+          const verified = await probePdfCandidate(nextUrl, isKnownOaCandidate, 1, visited);
+          if (verified.status === 'pdf' || verified.status === 'blocked') return verified;
+        }
       }
-      return undefined;
+      // If a known OA PDF endpoint (e.g. Nature .pdf or publisher PDF viewer) returned an HTML cookie/JS gate,
+      // it is still downloadable in the user's browser.
+      if (isKnownOaCandidate && (/\.pdf(?:$|[?#])/i.test(finalUrl) || /pdf/i.test(finalUrl))) {
+        return { status: 'blocked', pdfUrl: finalUrl };
+      }
+      return { status: 'none' };
     }
 
     const head = await readBoundedBytes(res.body, 512);
-    if (head.subarray(0, 5).toString('ascii') === '%PDF-') return finalUrl;
-    return undefined;
+    if (head.subarray(0, 5).toString('ascii') === '%PDF-') return { status: 'pdf', pdfUrl: finalUrl };
+    return { status: 'none' };
   } catch {
-    return undefined;
+    return isKnownOaCandidate ? { status: 'blocked', pdfUrl: url } : { status: 'none' };
   }
 }
 
@@ -170,7 +192,7 @@ async function fetchBatchDoiCandidates(dois: string[]): Promise<Map<string, stri
       best_oa_location?: { pdf_url?: string };
       primary_location?: { pdf_url?: string };
       locations?: Array<{ pdf_url?: string }>;
-      open_access?: { oa_url?: string };
+      open_access?: { is_oa?: boolean; oa_url?: string };
     }> }).results || [];
     for (const w of works) {
       if (!w.doi) continue;
@@ -179,7 +201,7 @@ async function fetchBatchDoiCandidates(dois: string[]): Promise<Map<string, stri
       for (const loc of w.locations || []) {
         if (loc.pdf_url) add(w.doi, loc.pdf_url);
       }
-      add(w.doi, w.open_access?.oa_url);
+      if (w.open_access?.is_oa) add(w.doi, w.open_access?.oa_url);
     }
   }
 
@@ -207,33 +229,60 @@ export async function enrichAndVerifyPdfAvailability(papers: PaperRecord[]): Pro
     while (cursor < papers.length) {
       const idx = cursor++;
       const paper = papers[idx];
-      const candidates: string[] = [];
-      const add = (u?: string) => {
-        if (u && isPublicHttpUrl(u) && !candidates.includes(u)) candidates.push(u);
+      const knownOaCandidates: string[] = [];
+      const fallbackCandidates: string[] = [];
+      const addOa = (u?: string) => {
+        if (u && isPublicHttpUrl(u) && !knownOaCandidates.includes(u)) knownOaCandidates.push(u);
+      };
+      const addFallback = (u?: string) => {
+        if (u && isPublicHttpUrl(u) && !knownOaCandidates.includes(u) && !fallbackCandidates.includes(u)) {
+          fallbackCandidates.push(u);
+        }
       };
 
-      add(paper.pdfUrl);
+      if (paper.pdfUrl) addOa(paper.pdfUrl);
       const arxivMatch = (paper.publicationUrl || paper.pdfUrl || '').match(/^https?:\/\/arxiv\.org\/abs\/([^?#]+)/i);
-      if (arxivMatch?.[1]) add(`https://arxiv.org/pdf/${arxivMatch[1]}.pdf`);
+      if (arxivMatch?.[1]) addOa(`https://arxiv.org/pdf/${arxivMatch[1]}.pdf`);
 
       const doiKey = normalizeDoiKey(paper.DOI);
       if (doiKey) {
-        for (const u of batchDoiMap.get(doiKey) || []) add(u);
+        for (const u of batchDoiMap.get(doiKey) || []) addOa(u);
       }
-      add(paper.publicationUrl);
-      if (doiKey && candidates.length < 3) add(`https://doi.org/${doiKey}`);
+      addFallback(paper.publicationUrl);
+      if (doiKey && knownOaCandidates.length + fallbackCandidates.length < 3) {
+        addFallback(`https://doi.org/${doiKey}`);
+      }
 
       let verifiedPdfUrl: string | undefined;
-      for (const candidate of candidates.slice(0, 6)) {
-        verifiedPdfUrl = await probePdfCandidate(candidate);
-        if (verifiedPdfUrl) break;
+      let fallbackOaUrl: string | undefined;
+
+      for (const candidate of knownOaCandidates.slice(0, 5)) {
+        const res = await probePdfCandidate(candidate, true);
+        if (res.status === 'pdf') {
+          verifiedPdfUrl = res.pdfUrl;
+          break;
+        }
+        if (res.status === 'blocked' && !fallbackOaUrl) {
+          fallbackOaUrl = res.pdfUrl;
+        }
       }
 
+      if (!verifiedPdfUrl) {
+        for (const candidate of fallbackCandidates.slice(0, 2)) {
+          const res = await probePdfCandidate(candidate, false);
+          if (res.status === 'pdf') {
+            verifiedPdfUrl = res.pdfUrl;
+            break;
+          }
+        }
+      }
+
+      const finalPdfUrl = verifiedPdfUrl || fallbackOaUrl;
       results[idx] = {
         ...paper,
-        pdfUrl: verifiedPdfUrl,
-        pdfDownloadable: Boolean(verifiedPdfUrl),
-        openAccess: paper.openAccess || Boolean(verifiedPdfUrl),
+        pdfUrl: finalPdfUrl,
+        pdfDownloadable: Boolean(finalPdfUrl),
+        openAccess: paper.openAccess || Boolean(finalPdfUrl),
       };
     }
   };
