@@ -9,30 +9,37 @@ export async function analyzeSavedPaper(paperId: string, ownerId: string, worksp
     .lean().exec() as any;
   if (!paper) throw new AppError(404, 'Paper not found.');
 
-  const sourceText = (paper.extractedText || paper.abstract || '').trim().slice(0, 80_000);
+  const maxSourceChars = process.env.VERCEL ? 36_000 : 80_000;
+  const sourceText = (paper.extractedText || paper.abstract || '').trim().slice(0, maxSourceChars);
   if (sourceText.length < 80) {
     throw new AppError(422, 'This paper needs an abstract or extracted text of at least 80 characters before analysis.');
   }
 
-  const visualPromise = Promise.race([
-    analyzeVisualElements(paper.pdfData, paper.title, sourceText),
-    new Promise<Awaited<ReturnType<typeof analyzeVisualElements>>>((resolve) =>
-      setTimeout(
-        () =>
-          resolve({
-            hasVisualElements: false,
-            summary: 'Visual extraction timed out; text-based paper analysis completed.',
-            totalFigures: 0,
-            totalTables: 0,
-            figures: [],
-            tables: [],
-            integratedFindings: [],
-            limitations: ['Visual figure extraction exceeded the serverless time budget.'],
-          }),
-        process.env.VERCEL ? 28_000 : 45_000,
-      ),
-    ),
-  ]);
+  const visualFallback = {
+    hasVisualElements: false,
+    summary: paper.pdfData
+      ? 'Visual extraction timed out; text-based paper analysis completed.'
+      : 'No uploaded PDF binary is attached to this record; text-based paper analysis completed.',
+    totalFigures: 0,
+    totalTables: 0,
+    figures: [],
+    tables: [],
+    integratedFindings: [],
+    limitations: [
+      paper.pdfData
+        ? 'Visual figure extraction exceeded the serverless time budget.'
+        : 'Upload a PDF to enable visual figure and table extraction.',
+    ],
+  };
+
+  const visualPromise = paper.pdfData
+    ? Promise.race([
+        analyzeVisualElements(paper.pdfData, paper.title, sourceText),
+        new Promise<Awaited<ReturnType<typeof analyzeVisualElements>>>((resolve) =>
+          setTimeout(() => resolve(visualFallback), process.env.VERCEL ? 14_000 : 45_000),
+        ),
+      ])
+    : Promise.resolve(visualFallback);
 
   const [{ analysis, model }, visualAnalysis] = await Promise.all([
     runPaperAnalysis({

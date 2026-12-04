@@ -9,23 +9,32 @@ import { parseStructuredResponse } from '../Utils/responseParser.js';
 import { generateWithGeminiFallback, geminiErrorStatus } from './geminiRequest.js';
 
 export async function generatePaperAnalysis(input: PaperAnalysisInput): Promise<{ analysis: PaperAnalysisResult; model: string }> {
+  const isServerless = Boolean(process.env.VERCEL);
+  const perAttemptTimeoutMs = isServerless ? 24_000 : 60_000;
   try {
-    const { result: response, model } = await generateWithGeminiFallback((model) => getGeminiClient().models.generateContent({
-      model,
-      contents: buildPaperAnalysisPrompt(input),
-      config: {
-        systemInstruction: RESEARCH_ASSISTANT_SYSTEM_PROMPT,
-        responseMimeType: 'application/json',
-        responseSchema: paperAnalysisResponseSchema,
-        temperature: 0.2,
-        maxOutputTokens: 12000,
-      },
-    }));
+    const { result: response, model } = await generateWithGeminiFallback(
+      (model) => getGeminiClient().models.generateContent({
+        model,
+        contents: buildPaperAnalysisPrompt(input),
+        config: {
+          systemInstruction: RESEARCH_ASSISTANT_SYSTEM_PROMPT,
+          responseMimeType: 'application/json',
+          responseSchema: paperAnalysisResponseSchema,
+          temperature: 0.2,
+          maxOutputTokens: isServerless ? 6500 : 12000,
+          abortSignal: AbortSignal.timeout(perAttemptTimeoutMs),
+        },
+      }),
+      isServerless ? { retryAttempts: 1, baseDelayMs: 200 } : {},
+    );
 
     const parsed = parseStructuredResponse(response.text, paperAnalysisSchema, 'paper analysis');
     return { analysis: validateEvidenceQuotes(parsed, input.sourceText), model };
   } catch (error) {
     if (error instanceof AppError) throw error;
+    if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+      throw new AppError(504, 'Gemini took too long to analyze this paper. Please try again.');
+    }
     const status = geminiErrorStatus(error);
     if (status === 429) throw new AppError(429, 'Gemini is rate limited. Please wait a moment and try again.');
     if (status === 401 || status === 403) throw new AppError(503, 'Gemini rejected its server credentials. Add a valid GEMINI_API_KEY to server/.env.');
