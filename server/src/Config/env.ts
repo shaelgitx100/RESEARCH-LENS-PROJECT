@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url';
 // Load server/.env relative to this file, regardless of the process working directory.
 loadEnv({ path: fileURLToPath(new URL('../../.env', import.meta.url)) });
 
-const defaultGeminiModel = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
+const defaultGeminiModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 const configuredModels = (process.env.GEMINI_MODELS || defaultGeminiModel)
   .split(',')
   .map((model) => model.trim())
   .filter(Boolean);
-const geminiModels = [...new Set([...configuredModels, 'gemini-3.6-flash', 'gemini-3.5-flash-lite'])];
+const geminiModels = [...new Set([...configuredModels, 'gemini-3.8-flash', 'gemini-3.6-flash'])];
 
 export const env = {
   port: Number(process.env.PORT) || 3001,
