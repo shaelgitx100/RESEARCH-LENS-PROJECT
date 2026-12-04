@@ -1130,9 +1130,14 @@ router.get('/papers/recent', wrap(async (req, res) => {
       if (!unique.has(key)) unique.set(key, paper);
     }
   }
-  const results = [...unique.values()]
+  const rawResults = [...unique.values()]
     .sort((a, b) => (b.publicationDate || '').localeCompare(a.publicationDate || ''))
     .slice(0, perPage * available.length);
+  const verifiedHead = await enrichAndVerifyPdfAvailability(rawResults.slice(0, 25));
+  const results = [
+    ...verifiedHead,
+    ...rawResults.slice(25).map((paper) => ({ ...paper, pdfDownloadable: Boolean(paper.pdfUrl) })),
+  ];
   const unavailable = providerResults.filter((result) => result.status === 'rejected').length;
   return res.json({
     results,
@@ -1149,7 +1154,9 @@ router.get('/papers/recent', wrap(async (req, res) => {
 }));
 router.get('/papers/trends', wrap(async (req, res) => {
   const parsed = paperTrendsQuery.parse(req.query);
-  return res.json(await getOpenAlexTrends(parsed.q, parsed.yearFrom, parsed.yearTo));
+  const trendData = await getOpenAlexTrends(parsed.q, parsed.yearFrom, parsed.yearTo);
+  const verifiedPapers = await enrichAndVerifyPdfAvailability(trendData.papers);
+  return res.json({ ...trendData, papers: verifiedPapers });
 }));
 router.get('/papers/recommendations', wrap(async (req, res) => {
   const paperId = z.string().min(1).max(300).parse(req.query.paperId);

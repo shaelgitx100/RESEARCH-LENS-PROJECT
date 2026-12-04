@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Bookmark, Check, Clock3, Volume2 } from 'lucide-react';
+import { Bell, Bookmark, Check, Clock3, Download, Volume2 } from 'lucide-react';
 
 export type RecentPaper = {
   title: string;
@@ -13,6 +13,9 @@ export type RecentPaper = {
   source: string;
   externalId: string;
   publicationUrl?: string;
+  pdfUrl?: string;
+  pdfDownloadable?: boolean;
+  openAccess?: boolean;
   keywords?: string[];
   citationCount?: number | null;
   referenceCount?: number | null;
@@ -50,7 +53,7 @@ function playAlert(context: AudioContext) {
 }
 
 export default function RecentReleases({
-  active, userId, headers, projectId, focusPaper, onNewPapers, onSaved, onFocused,
+  active, userId, headers, projectId, focusPaper, onNewPapers, onSaved, onFocused, onDownloadPdf, isPdfDownloadable, downloadingPdfKey = '',
 }: {
   active: boolean;
   userId: string;
@@ -60,6 +63,9 @@ export default function RecentReleases({
   onNewPapers: (papers: RecentPaper[]) => void;
   onSaved: () => void;
   onFocused: () => void;
+  onDownloadPdf?: (paper: RecentPaper) => Promise<void> | void;
+  isPdfDownloadable?: (paper: RecentPaper) => boolean;
+  downloadingPdfKey?: string;
 }) {
   const [feed, setFeed] = useState<Feed | null>(null);
   const [days, setDays] = useState(1);
@@ -305,11 +311,18 @@ export default function RecentReleases({
         </div>
         {displayPapers.length ? <div className="result-list">{displayPapers.map((paper) => {
           const key = paperKey(paper);
+          const pdfKey = String(paper.externalId || paper.DOI || paper.title);
+          const downloadable = isPdfDownloadable
+            ? isPdfDownloadable(paper)
+            : (typeof paper.pdfDownloadable === 'boolean' ? paper.pdfDownloadable : Boolean(paper.pdfUrl));
           const isFromAlertHistory = !!targetPaper && key === paperKey(targetPaper) && !focusIsInFeed;
           return (
           <article ref={(element) => { if (element) paperCardRefs.current.set(key, element); else paperCardRefs.current.delete(key); }} className={`panel result-card ${highlightedPaperKey === key ? 'notification-target' : ''}`} key={key}>
             <div className="result-main">
-              <div className="result-meta">{paper.source === 'openalex' ? 'OpenAlex' : paper.source === 'crossref' ? 'Crossref' : paper.source} <span>·</span> {paper.publicationDate || paper.publicationYear || 'Date unavailable'} <span>·</span> {paper.venue || 'Venue unavailable'}</div>
+              <div className="result-meta-row">
+                <div className="result-meta">{paper.source === 'openalex' ? 'OpenAlex' : paper.source === 'crossref' ? 'Crossref' : paper.source} <span>·</span> {paper.publicationDate || paper.publicationYear || 'Date unavailable'} <span>·</span> {paper.venue || 'Venue unavailable'}</div>
+                <span className={'pdf-status-badge ' + (downloadable ? 'is-available' : 'is-unavailable')}><i className="pdf-status-dot" aria-hidden="true"/>{downloadable ? 'Download available' : 'Not available for download'}</span>
+              </div>
               <h3>{paper.title}</h3>
               {isFromAlertHistory && <span className="release-history-badge">Opened from notification history</span>}
               <p>{paper.authors?.join(', ') || 'Authors unavailable'}</p>
@@ -321,6 +334,11 @@ export default function RecentReleases({
                 {saveStates[paperKey(paper)] === 'saved' ? <Check size={14}/> : <Bookmark size={14}/>}
                 {saveStates[paperKey(paper)] === 'saving' ? 'Saving…' : saveStates[paperKey(paper)] === 'saved' ? 'Saved to library' : saveStates[paperKey(paper)] === 'alreadySaved' ? 'Already in library' : 'Save to library'}
               </button>
+              {downloadable && onDownloadPdf && (
+                <button type="button" className="button secondary" disabled={downloadingPdfKey === pdfKey} onClick={() => void onDownloadPdf(paper)}>
+                  <Download size={14}/> {downloadingPdfKey === pdfKey ? 'Downloading…' : 'Download PDF'}
+                </button>
+              )}
               {paper.publicationUrl && <a href={paper.publicationUrl} target="_blank" rel="noreferrer">View source <span aria-hidden="true">↗</span></a>}
               {saveErrors[paperKey(paper)] && <div className="alert recent-save-error" role="alert">{saveErrors[paperKey(paper)]}</div>}
             </div>

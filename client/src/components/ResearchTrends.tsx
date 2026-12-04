@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { ArrowDownWideNarrow, ArrowUpRight, BookmarkPlus, Check, Compass, LoaderCircle, RefreshCw, TrendingUp } from 'lucide-react';
+import { ArrowDownWideNarrow, ArrowUpRight, BookmarkPlus, Check, Compass, Download, LoaderCircle, RefreshCw, TrendingUp } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import './research-trends.css';
 
@@ -10,6 +10,8 @@ type TrendPaper = {
   venue?: string;
   keywords?: string[];
   publicationUrl?: string;
+  pdfUrl?: string;
+  pdfDownloadable?: boolean;
   DOI?: string;
   externalId?: string;
   citationCount?: number | null;
@@ -51,10 +53,13 @@ function isTrendResponse(value: unknown): value is TrendResponse {
     && value.notes.every((note) => typeof note === 'string');
 }
 
-export default function ResearchTrends({ projectTitle, onDiscover, onSavePaper }: {
+export default function ResearchTrends({ projectTitle, onDiscover, onSavePaper, onDownloadPdf, isPdfDownloadable, downloadingPdfKey = '' }: {
   projectTitle?: string;
   onDiscover: () => void;
   onSavePaper: (paper: TrendPaper) => Promise<void>;
+  onDownloadPdf?: (paper: TrendPaper) => Promise<void> | void;
+  isPdfDownloadable?: (paper: TrendPaper) => boolean;
+  downloadingPdfKey?: string;
 }) {
   const currentYear = new Date().getFullYear();
   const [query, setQuery] = useState(projectTitle || '');
@@ -202,15 +207,29 @@ export default function ResearchTrends({ projectTitle, onDiscover, onSavePaper }
             </div>
             {visiblePapers.length ? <div className="trends-paper-list">{visiblePapers.map((paper, index) => {
               const href = paper.publicationUrl || (paper.DOI ? `https://doi.org/${paper.DOI}` : '');
+              const pdfKey = String(paper.externalId || paper.DOI || paper.title);
+              const downloadable = isPdfDownloadable
+                ? isPdfDownloadable(paper)
+                : (typeof paper.pdfDownloadable === 'boolean' ? paper.pdfDownloadable : Boolean(paper.pdfUrl));
               return <article className="trends-paper" key={`${paper.DOI || paper.title}-${index}`}>
                 <span className="trends-rank">{String(index + 1).padStart(2, '0')}</span>
-                <div className="trends-paper-copy"><strong>{paper.title}</strong><p>{paper.authors?.slice(0, 5).join(', ') || 'Authors unavailable'} · {paper.publicationYear || 'Year unavailable'}{paper.venue ? ` · ${paper.venue}` : ''}</p>
+                <div className="trends-paper-copy">
+                  <div className="result-meta-row">
+                    <strong>{paper.title}</strong>
+                    <span className={`pdf-status-badge ${downloadable ? 'is-available' : 'is-unavailable'}`}><i className="pdf-status-dot" aria-hidden="true"/>{downloadable ? 'Download available' : 'Not available for download'}</span>
+                  </div>
+                  <p>{paper.authors?.slice(0, 5).join(', ') || 'Authors unavailable'} · {paper.publicationYear || 'Year unavailable'}{paper.venue ? ` · ${paper.venue}` : ''}</p>
                   {paper.keywords?.length ? <div className="trends-paper-topics">{paper.keywords.slice(0, 4).map((topic) => <span key={topic}>{topic}</span>)}</div> : null}
                 </div>
                 <div className="trends-citations"><ArrowDownWideNarrow size={14}/><strong>{paper.citationCount?.toLocaleString() ?? '—'}</strong><small>citations</small></div>
                 <button type="button" className={`trends-save-paper${savedPaperKeys.has(paper.externalId || paper.DOI || paper.title) ? ' is-saved' : ''}`} onClick={() => void savePaper(paper)} disabled={!!savingPaperKey || savedPaperKeys.has(paper.externalId || paper.DOI || paper.title)} aria-label={savedPaperKeys.has(paper.externalId || paper.DOI || paper.title) ? `${paper.title} saved to literature library` : `Save ${paper.title} to literature library`} title={savedPaperKeys.has(paper.externalId || paper.DOI || paper.title) ? 'Saved to literature library' : 'Save to literature library'}>
                   {savingPaperKey === (paper.externalId || paper.DOI || paper.title) ? <LoaderCircle className="trends-spin" size={15}/> : savedPaperKeys.has(paper.externalId || paper.DOI || paper.title) ? <Check size={15}/> : <BookmarkPlus size={15}/>}
                 </button>
+                {downloadable && onDownloadPdf && (
+                  <button type="button" className="trends-save-paper" disabled={downloadingPdfKey === pdfKey} onClick={() => void onDownloadPdf(paper)} aria-label={`Download PDF for ${paper.title}`} title={downloadingPdfKey === pdfKey ? 'Downloading PDF…' : 'Download PDF'}>
+                    {downloadingPdfKey === pdfKey ? <LoaderCircle className="trends-spin" size={15}/> : <Download size={15}/>}
+                  </button>
+                )}
                 {href && <a className="trends-paper-link" href={href} target="_blank" rel="noreferrer" aria-label={`Open ${paper.title}`}><ArrowUpRight size={15}/></a>}
               </article>;
             })}</div> : <p className="trends-no-papers">No matching papers for this topic filter.</p>}
