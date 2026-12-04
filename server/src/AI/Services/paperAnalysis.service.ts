@@ -9,7 +9,7 @@ export async function analyzeSavedPaper(paperId: string, ownerId: string, worksp
     .lean().exec() as any;
   if (!paper) throw new AppError(404, 'Paper not found.');
 
-  const maxSourceChars = process.env.VERCEL ? 36_000 : 80_000;
+  const maxSourceChars = process.env.VERCEL ? 28_000 : 80_000;
   const sourceText = (paper.extractedText || paper.abstract || '').trim().slice(0, maxSourceChars);
   if (sourceText.length < 80) {
     throw new AppError(422, 'This paper needs an abstract or extracted text of at least 80 characters before analysis.');
@@ -36,7 +36,7 @@ export async function analyzeSavedPaper(paperId: string, ownerId: string, worksp
     ? Promise.race([
         analyzeVisualElements(paper.pdfData, paper.title, sourceText),
         new Promise<Awaited<ReturnType<typeof analyzeVisualElements>>>((resolve) =>
-          setTimeout(() => resolve(visualFallback), process.env.VERCEL ? 14_000 : 45_000),
+          setTimeout(() => resolve(visualFallback), process.env.VERCEL ? 10_000 : 45_000),
         ),
       ])
     : Promise.resolve(visualFallback);

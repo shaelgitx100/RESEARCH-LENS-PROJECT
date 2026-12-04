@@ -9,7 +9,7 @@ const configuredModels = (process.env.GEMINI_MODELS || defaultGeminiModel)
   .split(',')
   .map((model) => model.trim())
   .filter(Boolean);
-const geminiModels = [...new Set([...configuredModels, 'gemini-3.8-flash', 'gemini-3.6-flash'])];
+const geminiModels = [...new Set([...configuredModels, 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'])];
 
 export const env = {
   port: Number(process.env.PORT) || 3001,

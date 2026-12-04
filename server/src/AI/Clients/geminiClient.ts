@@ -10,7 +10,7 @@ import { generateWithGeminiFallback, geminiErrorStatus } from './geminiRequest.j
 
 export async function generatePaperAnalysis(input: PaperAnalysisInput): Promise<{ analysis: PaperAnalysisResult; model: string }> {
   const isServerless = Boolean(process.env.VERCEL);
-  const perAttemptTimeoutMs = isServerless ? 24_000 : 60_000;
+  const perAttemptTimeoutMs = isServerless ? 48_000 : 90_000;
   try {
     const { result: response, model } = await generateWithGeminiFallback(
       (model) => getGeminiClient().models.generateContent({
@@ -21,7 +21,7 @@ export async function generatePaperAnalysis(input: PaperAnalysisInput): Promise<
           responseMimeType: 'application/json',
           responseSchema: paperAnalysisResponseSchema,
           temperature: 0.2,
-          maxOutputTokens: isServerless ? 6500 : 12000,
+          maxOutputTokens: isServerless ? 5200 : 12000,
           abortSignal: AbortSignal.timeout(perAttemptTimeoutMs),
         },
       }),

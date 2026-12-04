@@ -1370,22 +1370,30 @@
 
 .paper-table-selectable .paper-table-head,
 .paper-table-selectable .paper-row {
-  grid-template-columns: 24px minmax(0, 1fr) 150px 100px 20px 30px;
-}
-
-.paper-table-selectable .paper-table-head {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 150px 100px 24px 30px;
+  align-items: center;
+  gap: 12px;
   min-width: 650px;
 }
 
 .paper-table-selectable .paper-actions-heading {
   grid-column: 5 / 7;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.paper-status {
+  white-space: nowrap;
 }
 
 .paper-select-all,
 .paper-row-select {
-  width: 16px;
-  height: 16px;
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px;
   margin: 0 auto;
+  padding: 0;
   accent-color: var(--accent);
   cursor: pointer;
 }
