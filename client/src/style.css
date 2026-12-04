@@ -64,7 +64,7 @@
 .account-save-button,.profile-save-button{margin-top:22px}
 
 /* LAN-only navigation and layout refinements. */
-.network-interface .mobile-menu{display:inline-grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border:1px solid var(--border);border-radius:9px;background:var(--panel);color:var(--text)}.network-interface .mobile-close{display:inline-grid}.network-interface .sidebar{transform:translateX(-100%);transition:transform .22s ease;box-shadow:0 0 32px #0008}.network-interface .sidebar.sidebar-open{transform:translateX(0)}.network-interface .main{margin-left:0;transition:margin-left .22s ease}.network-interface.network-sidebar-open .main{margin-left:236px}.network-interface .topbar{gap:14px;padding-inline:clamp(14px,2.5vw,32px)}.network-interface .breadcrumbs{min-width:0;margin-right:auto}.network-interface .breadcrumbs strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.network-interface .content{width:100%;max-width:1700px;padding:clamp(18px,2.5vw,32px) clamp(18px,3.2vw,48px) 24px}.network-interface .page-heading{align-items:center;gap:20px}.network-interface .page-heading h1{font-size:clamp(30px,4vw,48px);line-height:1.12}.network-interface .heading-actions{align-items:center;justify-content:flex-end;flex-wrap:wrap;flex:0 0 auto}.network-interface .heading-actions .button{flex:0 0 auto;white-space:nowrap}.network-nav-backdrop{position:fixed;inset:0;z-index:4;border:0;background:#03070bb8;backdrop-filter:blur(2px)}@media(max-width:1100px){.network-interface .page-heading{align-items:flex-start;flex-direction:column}.network-interface .heading-actions{width:100%;justify-content:flex-end}.network-interface .heading-actions .button{flex:0 0 auto}}@media(max-width:900px){.network-interface .main,.network-interface.network-sidebar-open .main{margin-left:0}.network-interface .topbar{height:60px;padding-inline:12px;gap:9px}.network-interface .top-actions{gap:10px}.network-interface .content{padding:18px 16px 24px}.network-interface .page-heading{margin-top:20px}.network-interface .sidebar{z-index:6;width:min(300px,86vw)}.network-interface .network-nav-backdrop{z-index:5}}@media(max-width:600px){.network-interface .topbar{padding-inline:10px}.network-interface .top-avatar{width:30px;height:30px}.network-interface .page-heading h1{font-size:clamp(28px,8vw,38px)}.network-interface .heading-actions{justify-content:stretch}.network-interface .heading-actions .button{flex:1 1 150px}.network-interface .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.network-interface .content{padding:15px 12px 20px}}
+.network-interface .mobile-menu{display:inline-grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border:1px solid var(--border);border-radius:9px;background:var(--panel);color:var(--text);touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background-color .14s ease,border-color .14s ease,transform .1s ease}.network-interface .mobile-menu:active{transform:scale(.94)}.network-interface .mobile-close{display:inline-grid;flex:0 0 32px;width:32px;height:32px;border-radius:8px;touch-action:manipulation}.network-interface .sidebar{transform:translateX(-100%);transition:transform .16s cubic-bezier(.22,1,.36,1);will-change:transform;box-shadow:0 0 32px #0008}.network-interface .sidebar.sidebar-open{transform:translateX(0)}.network-interface .main{margin-left:0}.network-interface.network-sidebar-open .main{margin-left:236px}.network-interface .topbar{gap:14px;padding-inline:clamp(14px,2.5vw,32px)}.network-interface .breadcrumbs{min-width:0;margin-right:auto}.network-interface .breadcrumbs strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.network-interface .content{width:100%;max-width:1700px;padding:clamp(18px,2.5vw,32px) clamp(18px,3.2vw,48px) 24px}.network-interface .page-heading{align-items:center;gap:20px}.network-interface .page-heading h1{font-size:clamp(30px,4vw,48px);line-height:1.12}.network-interface .heading-actions{align-items:center;justify-content:flex-end;flex-wrap:wrap;flex:0 0 auto}.network-interface .heading-actions .button{flex:0 0 auto;white-space:nowrap}.network-nav-backdrop{position:fixed;inset:0;z-index:4;border:0;background:rgba(3,7,11,.62);touch-action:manipulation}@media(max-width:1100px){.network-interface .page-heading{align-items:flex-start;flex-direction:column}.network-interface .heading-actions{width:100%;justify-content:flex-end}.network-interface .heading-actions .button{flex:0 0 auto}}@media(max-width:900px){.network-interface .main,.network-interface.network-sidebar-open .main{margin-left:0}.network-interface .topbar{height:60px;padding-inline:12px;gap:9px}.network-interface .top-actions{gap:10px}.network-interface .content{padding:18px 16px 24px}.network-interface .page-heading{margin-top:20px}.network-interface .sidebar{z-index:6;width:min(300px,86vw)}.network-interface .network-nav-backdrop{z-index:5}}@media(max-width:600px){.network-interface .topbar{padding-inline:10px}.network-interface .top-avatar{width:30px;height:30px}.network-interface .page-heading h1{font-size:clamp(28px,8vw,38px)}.network-interface .heading-actions{justify-content:stretch}.network-interface .heading-actions .button{flex:1 1 150px}.network-interface .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.network-interface .content{padding:15px 12px 20px}}
 
 .network-interface .mobile-menu{position:relative;z-index:7}
 
@@ -132,14 +132,15 @@
 .topbar .breadcrumbs{color:#9db1c2}.topbar .breadcrumbs strong,.light .topbar .breadcrumbs strong{color:#e4eef5}.topbar .icon-btn{color:#a8bac9}
 
 /* Local-only full-screen sidebar toggle. The LAN interface keeps its existing toggle rules. */
-.local-interface .mobile-menu{display:inline-grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border:1px solid var(--border);border-radius:9px;background:var(--panel);color:var(--text);transition:background-color .16s ease,color .16s ease,border-color .16s ease}
+.local-interface .mobile-menu{display:inline-grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border:1px solid var(--border);border-radius:9px;background:var(--panel);color:var(--text);touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background-color .14s ease,color .14s ease,border-color .14s ease,transform .1s ease}
 .local-interface .mobile-menu:hover{background:var(--panel2);border-color:var(--accent);color:var(--accent)}
-.local-interface .sidebar{transition:transform .22s ease,box-shadow .22s ease}
-.local-interface .main{transition:margin-left .22s ease}
+.local-interface .mobile-menu:active{transform:scale(.94)}
+.local-interface .sidebar{transition:transform .16s cubic-bezier(.22,1,.36,1),box-shadow .16s ease;will-change:transform}
+.local-interface .main{transition:none}
 .local-interface.local-sidebar-hidden .sidebar{transform:translateX(-100%)}
 .local-interface.local-sidebar-hidden .main{margin-left:0}
 .local-nav-backdrop{display:none}
-@media(max-width:900px){.local-interface .sidebar{z-index:6;width:min(300px,86vw)}.local-nav-backdrop{position:fixed;inset:0;z-index:4;display:block;border:0;background:#03070bb8;backdrop-filter:blur(2px)}.local-interface .mobile-menu{position:relative;z-index:9}}
+@media(max-width:900px){.local-interface .sidebar{z-index:6;width:min(300px,86vw)}.local-nav-backdrop{position:fixed;inset:0;z-index:4;display:block;border:0;background:rgba(3,7,11,.62);touch-action:manipulation}.local-interface .mobile-menu{position:relative;z-index:9}}
 @media(prefers-reduced-motion:reduce){.local-interface .mobile-menu,.local-interface .sidebar,.local-interface .main{transition:none}}
 
 /* Keep the signed-in identity readable in the compact sidebar footer. */
@@ -185,16 +186,19 @@
 .local-interface.local-sidebar-hidden .top-actions{min-width:0;margin-left:auto;flex:0 0 auto}
 @media(max-width:600px){.local-interface.local-sidebar-hidden .topbar{gap:8px}.local-interface.local-sidebar-hidden .breadcrumbs{gap:6px;font-size:10px}}
 
-/* Keep the existing ResearchLens mark visible in the sidebar and compact top bar. */
-.brand-accent{color:#83d5eb}
-.brand-mark span{border-color:#83d5eb}
-.brand-mark span:nth-child(2){background:#83d5eb}
-.sidebar-head{gap:8px}
-.sidebar-head .brand{min-width:0;margin:0;padding:0;border:0;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+/* Keep the ResearchLens mark crisp and distortion-free across all appearances. */
+.brand-accent{color:var(--accent)}
+.brand-mark{flex:0 0 24px;width:24px;height:24px;min-width:24px;min-height:24px;display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(2,1fr);gap:3px;transform:rotate(-8deg);transform-origin:center}
+.brand-mark span{display:block;width:100%;height:100%;border:1.75px solid var(--accent);border-radius:2.5px}
+.brand-mark span:nth-child(2){background:var(--accent)}
+.brand-mark span:nth-child(3){opacity:.55}
+.brand-wordmark{display:inline-block;line-height:1;white-space:nowrap}
+.sidebar-head{height:72px;padding:0 18px;gap:10px}
+.sidebar-head .brand{display:inline-flex;align-items:center;gap:10px;flex:0 1 auto;min-width:0;margin:0;padding:0;border:0;background:transparent;color:var(--text);font-family:Manrope,Inter,sans-serif;font-size:19px;font-weight:800;letter-spacing:-.6px;line-height:1;white-space:nowrap;text-align:left;cursor:pointer}
 .sidebar-head .brand:hover{color:var(--text)}
-.brand:focus-visible{outline:2px solid #83d5eb;outline-offset:4px;border-radius:4px}
+.brand:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
 .topbar .brand-compact{display:flex;flex:0 0 auto;align-items:center;gap:7px;margin:0;padding:4px;border:0;background:transparent;color:var(--text);font:700 16px/1 Manrope,sans-serif;letter-spacing:-.7px;white-space:nowrap;cursor:pointer}
-.topbar .brand-compact .brand-mark{width:21px;height:21px;gap:2px}
+.topbar .brand-compact .brand-mark{flex:0 0 20px;width:20px;height:20px;min-width:20px;min-height:20px;gap:2px}
 .topbar .brand-compact .brand-mark span{border-width:1.4px}
 @media(max-width:600px){.topbar .brand-compact{gap:0;padding:3px}.topbar .brand-compact .brand-wordmark{display:none}}
 
