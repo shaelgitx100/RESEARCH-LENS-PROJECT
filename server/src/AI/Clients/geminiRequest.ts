@@ -27,6 +27,16 @@ export function geminiErrorStatus(error: unknown): number | undefined {
   return Number.isFinite(status) && status > 0 ? status : undefined;
 }
 
+function isModelNotFoundError(error: unknown): boolean {
+  if (geminiErrorStatus(error) !== 404 || !error || typeof error !== 'object') return false;
+  const message = (error as { message?: unknown }).message;
+  return typeof message === 'string' && /model(?:s\/[^\s]+)?[\s\S]{0,100}(?:not found|does not exist|not supported)|(?:not found|does not exist|not supported)[\s\S]{0,100}model/i.test(message);
+}
+
+function canFailOver(error: unknown): boolean {
+  return retryableStatuses.has(geminiErrorStatus(error) ?? 0) || isModelNotFoundError(error);
+}
+
 function stateFor(model: string): ModelHealth {
   let state = health.get(model);
   if (!state) {
@@ -90,10 +100,11 @@ export async function generateWithGeminiFallback<T>(
     } catch (error) {
       lastError = error;
       const status = geminiErrorStatus(error);
-      if (!retryableStatuses.has(status ?? 0)) throw error;
+      if (!canFailOver(error)) throw error;
       state.cooldownUntil = Date.now() + cooldownMs;
       console.warn('Gemini model temporarily marked unavailable; switching models.', {
-        model, status, cooldownMs, failureRate: Number((state.failures / state.requests).toFixed(3)),
+        model, status: status ?? 'unknown', reason: isModelNotFoundError(error) ? 'model-not-found' : 'transient-provider-error',
+        cooldownMs, failureRate: Number((state.failures / state.requests).toFixed(3)),
       });
     }
   }

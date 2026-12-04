@@ -37,7 +37,8 @@ export async function generatePaperAnalysis(input: PaperAnalysisInput): Promise<
     }
     const status = geminiErrorStatus(error);
     if (status === 429) throw new AppError(429, 'Gemini is rate limited. Please wait a moment and try again.');
-    if (status === 401 || status === 403) throw new AppError(503, 'Gemini rejected its server credentials. Add a valid GEMINI_API_KEY to server/.env.');
+    if (status === 401 || status === 403) throw new AppError(503, 'Gemini rejected the deployment credentials. Set a valid GEMINI_API_KEY in Vercel and redeploy.');
+    if (status === 404) throw new AppError(503, 'Gemini could not find a configured model. Check the model IDs in Vercel GEMINI_MODELS.');
     if ([500, 502, 503, 504].includes(status ?? 0)) throw new AppError(503, 'Gemini is temporarily unavailable due to high demand. Please try again in a moment.');
     console.error('Gemini paper analysis request failed.', { status: status || 'unknown' });
     throw new AppError(502, 'Gemini could not complete the paper analysis. Please try again.');

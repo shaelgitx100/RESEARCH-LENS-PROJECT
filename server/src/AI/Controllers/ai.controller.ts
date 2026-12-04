@@ -43,6 +43,13 @@ export const analyzePaperController = asyncHandler(async (req, res) => {
   if (!parsed.success) throw new AppError(400, 'Invalid paper identifier.');
   if (!req.userId) throw new AppError(401, 'Authentication required.');
 
-  const analysis = await analyzeSavedPaper(parsed.data.paperId, req.userId, req.workspaceId!);
+  let analysis: Awaited<ReturnType<typeof analyzeSavedPaper>>;
+  try {
+    analysis = await analyzeSavedPaper(parsed.data.paperId, req.userId, req.workspaceId!);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    console.error('Unexpected paper analysis pipeline failure:', error);
+    throw new AppError(502, 'Paper analysis failed unexpectedly. Check the API function logs for details, then try again.');
+  }
   res.status(201).json({ analysis });
 });
