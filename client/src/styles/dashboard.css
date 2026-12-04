@@ -1357,3 +1357,13 @@
     transition: none;
   }
 }
+
+/* The shared logo also appears outside .app on sign-in and registration screens. */
+.auth-shell {
+  --accent: #12c8dc;
+}
+
+.auth-card .brand {
+  gap: 8px;
+  color: #f1f6f7;
+}
