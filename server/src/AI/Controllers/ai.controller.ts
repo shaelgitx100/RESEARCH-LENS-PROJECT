@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { asyncHandler } from '../../Utils/asyncHandler.js';
 import { AppError } from '../../Utils/AppError.js';
-import { analyzeSavedPaper } from '../Services/paperAnalysis.service.js';
+import { analyzeSavedPaper, analyzeSavedPaperVisuals } from '../Services/paperAnalysis.service.js';
 import { aiFeatureNames } from '../Types/feature.types.js';
 import { validateAiFeatureRequest } from '../Validators/ai.validator.js';
 import { runAiFeature } from '../Services/aiFeatureOrchestrator.service.js';
@@ -52,4 +52,16 @@ export const analyzePaperController = asyncHandler(async (req, res) => {
     throw new AppError(502, 'Paper analysis failed unexpectedly. Check the API function logs for details, then try again.');
   }
   res.status(201).json({ analysis });
+});
+
+export const analyzePaperVisualController = asyncHandler(async (req, res) => {
+  const parsed = paperParamsSchema.safeParse(req.params);
+  if (!parsed.success) throw new AppError(400, 'Invalid paper identifier.');
+  if (!req.userId) throw new AppError(401, 'Authentication required.');
+  const analysisId = typeof req.body?.analysisId === 'string' && /^[a-f\d]{24}$/i.test(req.body.analysisId)
+    ? req.body.analysisId
+    : undefined;
+
+  const visualAnalysis = await analyzeSavedPaperVisuals(parsed.data.paperId, req.userId, req.workspaceId!, analysisId);
+  res.json({ visualAnalysis });
 });

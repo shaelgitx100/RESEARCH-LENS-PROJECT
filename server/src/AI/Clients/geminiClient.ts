@@ -21,7 +21,7 @@ export async function generatePaperAnalysis(input: PaperAnalysisInput): Promise<
           responseMimeType: 'application/json',
           responseSchema: paperAnalysisResponseSchema,
           temperature: 0.2,
-          maxOutputTokens: isServerless ? 5200 : 12000,
+          maxOutputTokens: isServerless ? 9000 : 12000,
           abortSignal: AbortSignal.timeout(perAttemptTimeoutMs),
         },
       }),
