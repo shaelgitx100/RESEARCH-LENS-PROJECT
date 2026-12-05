@@ -1,4 +1,14 @@
+import { useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { Check, Copy, Download, FileDown, RefreshCw, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import VisualIntelligenceSection, { type VisualAnalysisData } from './VisualIntelligenceSection';
+import {
+  ANALYSIS_DEPTHS,
+  OUTPUT_FORMATS,
+  WRITING_STYLES,
+  type AnalysisPreferences,
+} from './AnalysisStyleEngine';
+import { downloadAnalysisAsResearchPdf } from '../utils/analysisPdfExporter';
 
 export interface PaperAnalysisResultData {
   summary: string;
@@ -24,6 +34,7 @@ export interface PaperAnalysisResultData {
   overallConfidence: 'low' | 'medium' | 'high';
   evidenceLimits: string[];
   visualAnalysis?: VisualAnalysisData;
+  analysisPreferences?: AnalysisPreferences;
 }
 
 const sections: Array<[string, keyof PaperAnalysisResultData]> = [
@@ -35,22 +46,205 @@ const sections: Array<[string, keyof PaperAnalysisResultData]> = [
   ['Contributions', 'contributions'], ['Future work', 'futureWork'], ['Reproducibility', 'reproducibility'],
 ];
 
+function buildMarkdownBrief(analysis: PaperAnalysisResultData, title = 'Research Paper Analysis'): string {
+  const lines = [
+    `# ${title}`,
+    '',
+    `**Overall Confidence:** ${analysis.overallConfidence}`,
+    '',
+    '## Summary',
+    analysis.summary,
+    '',
+    ...sections.flatMap(([label, key]) => [
+      `## ${label}`,
+      (analysis[key] as string) || 'Not reported in the supplied text.',
+      '',
+    ]),
+    '## Potential Research Gaps',
+    ...analysis.candidateGaps.map((item) => `- ${item}`),
+    '',
+    '## Follow-Up Research Questions',
+    ...analysis.researchQuestions.map((item) => `- ${item}`),
+    '',
+    '## Source Evidence',
+    ...analysis.evidence.map((ev) => `- **${ev.claim}**: "${ev.quote}" (${ev.sourceLocation} · ${ev.confidence} confidence)`),
+    '',
+    '## Evidence Limits',
+    ...analysis.evidenceLimits.map((item) => `- ${item}`),
+  ];
+  return lines.join('\n');
+}
+
 export default function PaperAnalysisResult({
   analysis,
   paperId,
   headers,
+  paperMeta,
+  onRegenerate,
+  onModifyPreferences,
+  onResetPreferences,
+  regenerating = false,
 }: {
   analysis: PaperAnalysisResultData;
   paperId?: string;
   headers?: Record<string, string>;
+  paperMeta?: {
+    title?: string;
+    authors?: string[];
+    publicationYear?: number;
+    venue?: string;
+  };
+  onRegenerate?: () => void;
+  onModifyPreferences?: () => void;
+  onResetPreferences?: () => void;
+  regenerating?: boolean;
 }) {
-  return <div className="deep-analysis">
-    <div className="deep-analysis-head"><div><div className="section-kicker">GEMINI ANALYSIS · VERIFY AGAINST THE SOURCE</div><h2>Research intelligence brief</h2></div><span className="confidence-pill">Confidence: {analysis.overallConfidence}</span></div>
-    <section className="deep-section"><h3>Summary</h3><p>{analysis.summary}</p></section>
-    <section className="deep-section"><h3>Detailed study analysis</h3><div className="deep-field-grid">{sections.map(([label, key])=><article key={key}><strong>{label}</strong><p>{analysis[key] as string || 'Not reported in the supplied text.'}</p></article>)}</div></section>
-    <VisualIntelligenceSection visualAnalysis={analysis.visualAnalysis} paperId={paperId} headers={headers} />
-    <section className="deep-section"><h3>Candidate research directions</h3><div className="deep-columns"><div><strong>Potential gaps</strong><ul className="deep-bullets">{analysis.candidateGaps.map((item,index)=><li key={index}>{item}</li>)}</ul></div><div><strong>Research questions</strong><ul className="deep-bullets">{analysis.researchQuestions.map((item,index)=><li key={index}>{item}</li>)}</ul></div></div></section>
-    <section className="deep-section"><h3>Source evidence</h3>{analysis.evidence.length ? analysis.evidence.map((item,index)=><article className="deep-evidence" key={index}><strong>{item.claim}</strong><blockquote>“{item.quote}”</blockquote><small>{item.sourceLocation} · {item.confidence} confidence</small></article>) : <p>No direct quotations were returned; verify every statement against the paper.</p>}</section>
-    <section className="deep-section"><h3>Evidence limits</h3><ul className="deep-bullets">{analysis.evidenceLimits.map((item,index)=><li key={index}>{item}</li>)}</ul><small className="deep-caveat">AI generated. Candidate gaps are not proof of novelty; independently verify sources and claims.</small></section>
-  </div>;
+  const [copied, setCopied] = useState(false);
+  const reducedMotion = Boolean(useReducedMotion());
+
+  const usedPrefs = analysis.analysisPreferences;
+  const styleLabel = WRITING_STYLES.find((s) => s.id === usedPrefs?.writingStyle)?.label;
+  const depthLabel = ANALYSIS_DEPTHS.find((d) => d.id === usedPrefs?.analysisDepth)?.label;
+  const formatLabel = OUTPUT_FORMATS.find((f) => f.id === usedPrefs?.outputFormat)?.label;
+
+  const copyAnalysis = async () => {
+    try {
+      await navigator.clipboard.writeText(buildMarkdownBrief(analysis, paperMeta?.title));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard blocked
+    }
+  };
+
+  const downloadMarkdown = () => {
+    const content = buildMarkdownBrief(analysis, paperMeta?.title);
+    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const safeName = (paperMeta?.title || 'paper-analysis').replace(/[^a-z0-9._-]+/gi, '_').slice(0, 72) || 'paper-analysis';
+    link.href = url;
+    link.download = `${safeName}_analysis.md`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const sectionAnim = (delay: number) =>
+    reducedMotion
+      ? {}
+      : {
+          initial: { opacity: 0, y: 10 },
+          whileInView: { opacity: 1, y: 0 },
+          viewport: { once: true, amount: 0.1 },
+          transition: { duration: 0.28, delay, ease: [0.22, 1, 0.36, 1] as const },
+        };
+
+  return (
+    <div className="deep-analysis">
+      <div className="deep-analysis-head">
+        <div>
+          <div className="section-kicker">GEMINI ANALYSIS · VERIFY AGAINST THE SOURCE</div>
+          <h2>Research intelligence brief</h2>
+          {usedPrefs && (
+            <div className="ase-result-config" aria-label="Configuration used for this analysis">
+              {styleLabel && <span>Style: {styleLabel}</span>}
+              {depthLabel && <span>Depth: {depthLabel}</span>}
+              {formatLabel && <span>Format: {formatLabel}</span>}
+              {usedPrefs.customInstructions?.trim() && <span>Custom instructions applied</span>}
+            </div>
+          )}
+        </div>
+        <span className="confidence-pill">Confidence: {analysis.overallConfidence}</span>
+      </div>
+
+      <div className="ase-result-actions" role="toolbar" aria-label="Analysis actions">
+        <button type="button" className="button secondary" onClick={() => void copyAnalysis()}>
+          {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied' : 'Copy Analysis'}
+        </button>
+        <button
+          type="button"
+          className="button secondary"
+          onClick={() => downloadAnalysisAsResearchPdf({ deepAnalysis: analysis, paper: paperMeta })}
+        >
+          <FileDown size={14} /> Export as PDF
+        </button>
+        <button type="button" className="button secondary" onClick={downloadMarkdown}>
+          <Download size={14} /> Download Analysis
+        </button>
+        {onRegenerate && (
+          <button type="button" className="button primary" onClick={onRegenerate} disabled={regenerating}>
+            <RefreshCw size={14} /> {regenerating ? 'Regenerating…' : 'Regenerate Analysis'}
+          </button>
+        )}
+        {onModifyPreferences && (
+          <button type="button" className="button secondary" onClick={onModifyPreferences}>
+            <SlidersHorizontal size={14} /> Modify Preferences
+          </button>
+        )}
+        {onResetPreferences && (
+          <button type="button" className="button secondary" onClick={onResetPreferences}>
+            <RotateCcw size={14} /> Reset Configuration
+          </button>
+        )}
+      </div>
+
+      <motion.section className="deep-section" {...sectionAnim(0)}>
+        <h3>Summary</h3>
+        <p>{analysis.summary}</p>
+      </motion.section>
+
+      <motion.section className="deep-section" {...sectionAnim(0.05)}>
+        <h3>Detailed study analysis</h3>
+        <div className="deep-field-grid">
+          {sections.map(([label, key]) => (
+            <article key={key}>
+              <strong>{label}</strong>
+              <p>{(analysis[key] as string) || 'Not reported in the supplied text.'}</p>
+            </article>
+          ))}
+        </div>
+      </motion.section>
+
+      <VisualIntelligenceSection visualAnalysis={analysis.visualAnalysis} paperId={paperId} headers={headers} />
+
+      <motion.section className="deep-section" {...sectionAnim(0.08)}>
+        <h3>Candidate research directions</h3>
+        <div className="deep-columns">
+          <div>
+            <strong>Potential gaps</strong>
+            <ul className="deep-bullets">
+              {analysis.candidateGaps.map((item, index) => <li key={index}>{item}</li>)}
+            </ul>
+          </div>
+          <div>
+            <strong>Research questions</strong>
+            <ul className="deep-bullets">
+              {analysis.researchQuestions.map((item, index) => <li key={index}>{item}</li>)}
+            </ul>
+          </div>
+        </div>
+      </motion.section>
+
+      <motion.section className="deep-section" {...sectionAnim(0.1)}>
+        <h3>Source evidence</h3>
+        {analysis.evidence.length ? analysis.evidence.map((item, index) => (
+          <article className="deep-evidence" key={index}>
+            <strong>{item.claim}</strong>
+            <blockquote>“{item.quote}”</blockquote>
+            <small>{item.sourceLocation} · {item.confidence} confidence</small>
+          </article>
+        )) : <p>No direct quotations were returned; verify every statement against the paper.</p>}
+      </motion.section>
+
+      <motion.section className="deep-section" {...sectionAnim(0.12)}>
+        <h3>Evidence limits</h3>
+        <ul className="deep-bullets">
+          {analysis.evidenceLimits.map((item, index) => <li key={index}>{item}</li>)}
+        </ul>
+        <small className="deep-caveat">AI generated. Candidate gaps are not proof of novelty; independently verify sources and claims.</small>
+      </motion.section>
+    </div>
+  );
 }

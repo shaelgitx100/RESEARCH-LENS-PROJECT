@@ -1,9 +1,15 @@
 import { Analysis, Paper } from '../../model/index.js';
 import { AppError } from '../../Utils/AppError.js';
+import { DEFAULT_ANALYSIS_PREFERENCES, type AnalysisPreferences } from '../Types/paper.types.js';
 import { runPaperAnalysis } from './aiOrchestrator.service.js';
 import { analyzeVisualElements } from './visualIntelligence.service.js';
 
-export async function analyzeSavedPaper(paperId: string, ownerId: string, workspaceId: string) {
+export async function analyzeSavedPaper(
+  paperId: string,
+  ownerId: string,
+  workspaceId: string,
+  analysisPreferences: AnalysisPreferences = DEFAULT_ANALYSIS_PREFERENCES,
+) {
   const paper = await Paper.findOne({ _id: paperId, ownerId, workspaceId })
     .select('title authors abstract publicationYear venue extractedText fileName publicationUrl')
     .lean().exec() as any;
@@ -15,6 +21,12 @@ export async function analyzeSavedPaper(paperId: string, ownerId: string, worksp
     throw new AppError(422, 'This paper needs an abstract or extracted text of at least 80 characters before analysis.');
   }
 
+  const normalizedPrefs: AnalysisPreferences = {
+    ...DEFAULT_ANALYSIS_PREFERENCES,
+    ...analysisPreferences,
+    customInstructions: analysisPreferences.customInstructions?.trim() || '',
+  };
+
   const { analysis, model } = await runPaperAnalysis({
     title: paper.title,
     authors: paper.authors || [],
@@ -22,6 +34,7 @@ export async function analyzeSavedPaper(paperId: string, ownerId: string, worksp
     publicationYear: paper.publicationYear,
     venue: paper.venue,
     sourceText,
+    analysisPreferences: normalizedPrefs,
   });
 
   const savedAnalysis = await Analysis.create({
@@ -38,7 +51,7 @@ export async function analyzeSavedPaper(paperId: string, ownerId: string, worksp
     sourceReferences: [paper.fileName || paper.publicationUrl || paper.title],
     analysisStatus: 'Gemini-assisted; researcher review required',
     confidence: analysis.overallConfidence,
-    deepAnalysis: analysis,
+    deepAnalysis: { ...analysis, analysisPreferences: normalizedPrefs },
     aiProvider: 'Google Gemini',
     aiModel: model,
   });

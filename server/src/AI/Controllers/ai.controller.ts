@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { asyncHandler } from '../../Utils/asyncHandler.js';
 import { AppError } from '../../Utils/AppError.js';
 import { analyzeSavedPaper, analyzeSavedPaperVisuals } from '../Services/paperAnalysis.service.js';
+import { DEFAULT_ANALYSIS_PREFERENCES } from '../Types/paper.types.js';
 import { aiFeatureNames } from '../Types/feature.types.js';
 import { validateAiFeatureRequest } from '../Validators/ai.validator.js';
 import { runAiFeature } from '../Services/aiFeatureOrchestrator.service.js';
@@ -9,6 +10,28 @@ import { AiFeatureResult } from '../../model/index.js';
 
 const paperParamsSchema = z.object({
   paperId: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid paper identifier.'),
+});
+
+const analysisPreferencesSchema = z.object({
+  writingStyle: z.enum([
+    'standard',
+    'formal_academic',
+    'professional',
+    'detailed_analysis',
+    'comprehensive_research',
+    'simplified_explanation',
+  ]).default('standard'),
+  analysisDepth: z.enum(['concise', 'balanced', 'extensive']).default('balanced'),
+  outputFormat: z.enum([
+    'structured_report',
+    'executive_summary',
+    'academic_review',
+    'bullet_point',
+    'section_by_section',
+    'critical_evaluation',
+    'comparative_insights',
+  ]).default('structured_report'),
+  customInstructions: z.string().trim().max(1500, 'Custom instructions must be 1500 characters or fewer.').optional().default(''),
 });
 
 export const runAiFeatureController = asyncHandler(async (req, res) => {
@@ -42,10 +65,15 @@ export const analyzePaperController = asyncHandler(async (req, res) => {
   const parsed = paperParamsSchema.safeParse(req.params);
   if (!parsed.success) throw new AppError(400, 'Invalid paper identifier.');
   if (!req.userId) throw new AppError(401, 'Authentication required.');
+  const prefsParsed = analysisPreferencesSchema.safeParse(req.body?.analysisPreferences ?? {});
+  if (!prefsParsed.success) {
+    throw new AppError(400, prefsParsed.error.issues[0]?.message || 'Invalid analysis configuration.');
+  }
+  const analysisPreferences = { ...DEFAULT_ANALYSIS_PREFERENCES, ...prefsParsed.data };
 
   let analysis: Awaited<ReturnType<typeof analyzeSavedPaper>>;
   try {
-    analysis = await analyzeSavedPaper(parsed.data.paperId, req.userId, req.workspaceId!);
+    analysis = await analyzeSavedPaper(parsed.data.paperId, req.userId, req.workspaceId!, analysisPreferences);
   } catch (error) {
     if (error instanceof AppError) throw error;
     console.error('Unexpected paper analysis pipeline failure:', error);
