@@ -102,7 +102,10 @@ export function AnalysisStyleEngine({
     <section id="analysis-style-engine" className="ase-panel" aria-label="AI Analysis Style Engine">
       <div className="ase-header">
         <div>
-          <div className="section-kicker">ANALYSIS STYLE ENGINE</div>
+          <div className="ase-kicker">
+            <i className="ase-kicker-dot" aria-hidden="true" />
+            00 · ANALYSIS STYLE ENGINE
+          </div>
           <h3>Customize AI writing, depth &amp; structure</h3>
           <p>Tailor how Gemini writes, structures, and focuses your source-grounded paper analysis.</p>
         </div>
@@ -124,164 +127,175 @@ export function AnalysisStyleEngine({
         {value.customInstructions.trim() && <span className="ase-summary-pill">Custom instructions active</span>}
       </div>
 
-      <div className="ase-section">
-        <div className="ase-section-title">
-          <span>1. Writing Style</span>
+      <div className="ase-bento-grid">
+        <div className="ase-bento-cell">
+          <div className="ase-section-head">
+            <span className="ase-section-title">
+              <span className="ase-index">01</span> Writing Style
+            </span>
+            <span className="ase-section-hint">Voice, register &amp; analytical tone</span>
+          </div>
+          <div className="ase-style-grid" role="group" aria-label="Writing Style">
+            {WRITING_STYLES.map((style) => {
+              const selected = value.writingStyle === style.id;
+              return (
+                <button
+                  key={style.id}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={selected}
+                  className={`ase-card${selected ? ' is-selected' : ''}`}
+                  onClick={() => onChange({ ...value, writingStyle: style.id })}
+                >
+                  <div className="ase-card-top">
+                    <strong>{style.label}</strong>
+                    <AnimatePresence>
+                      {selected && (
+                        <motion.span
+                          className="ase-check"
+                          initial={reducedMotion ? false : { scale: 0.5, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          exit={reducedMotion ? undefined : { scale: 0.5, opacity: 0 }}
+                          transition={{ duration: 0.18 }}
+                        >
+                          <Check size={11} strokeWidth={3} />
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                  <small>{style.description}</small>
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <div className="ase-style-grid" role="group" aria-label="Writing Style">
-          {WRITING_STYLES.map((style) => {
-            const selected = value.writingStyle === style.id;
-            return (
-              <button
-                key={style.id}
-                type="button"
-                disabled={disabled}
-                aria-pressed={selected}
-                className={`ase-card${selected ? ' is-selected' : ''}`}
-                onClick={() => onChange({ ...value, writingStyle: style.id })}
-              >
-                <div className="ase-card-top">
-                  <strong>{style.label}</strong>
-                  <AnimatePresence>
-                    {selected && (
-                      <motion.span
-                        className="ase-check"
-                        initial={reducedMotion ? false : { scale: 0.5, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={reducedMotion ? undefined : { scale: 0.5, opacity: 0 }}
-                        transition={{ duration: 0.18 }}
-                      >
-                        <Check size={11} strokeWidth={3} />
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
-                </div>
-                <small>{style.description}</small>
-              </button>
-            );
-          })}
-        </div>
-      </div>
 
-      <div className="ase-section">
-        <div className="ase-section-title">
-          <span>2. Analysis Depth</span>
-        </div>
-        <div className="ase-depth-group" role="group" aria-label="Analysis Depth">
-          {ANALYSIS_DEPTHS.map((depth) => {
-            const selected = value.analysisDepth === depth.id;
-            return (
-              <button
-                key={depth.id}
-                type="button"
-                disabled={disabled}
-                aria-pressed={selected}
-                className={`ase-depth-btn${selected ? ' is-selected' : ''}`}
-                onClick={() => onChange({ ...value, analysisDepth: depth.id })}
-              >
-                {selected && (
-                  <motion.span
-                    layoutId={reducedMotion ? undefined : 'ase-depth-active-pill'}
-                    className="ase-depth-pill"
-                    transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                  />
-                )}
-                <strong>{depth.label}</strong>
-                <small>{depth.description}</small>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="ase-section">
-        <div className="ase-section-title">
-          <span>3. Output Format</span>
-        </div>
-        <div className="ase-format-grid" role="group" aria-label="Output Format">
-          {OUTPUT_FORMATS.map((format) => {
-            const selected = value.outputFormat === format.id;
-            return (
-              <button
-                key={format.id}
-                type="button"
-                disabled={disabled}
-                aria-pressed={selected}
-                className={`ase-card${selected ? ' is-selected' : ''}`}
-                onClick={() => onChange({ ...value, outputFormat: format.id })}
-              >
-                <div className="ase-card-top">
-                  <strong>{format.label}</strong>
+        <div className="ase-bento-cell ase-bento-depth">
+          <div className="ase-section-head">
+            <span className="ase-section-title">
+              <span className="ase-index">02</span> Analysis Depth
+            </span>
+          </div>
+          <div className="ase-depth-group" role="group" aria-label="Analysis Depth">
+            {ANALYSIS_DEPTHS.map((depth) => {
+              const selected = value.analysisDepth === depth.id;
+              return (
+                <button
+                  key={depth.id}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={selected}
+                  className={`ase-depth-btn${selected ? ' is-selected' : ''}`}
+                  onClick={() => onChange({ ...value, analysisDepth: depth.id })}
+                >
                   {selected && (
-                    <span className="ase-check">
-                      <Check size={11} strokeWidth={3} />
-                    </span>
+                    <motion.span
+                      layoutId={reducedMotion ? undefined : 'ase-depth-active-pill'}
+                      className="ase-depth-pill"
+                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                    />
                   )}
-                </div>
-                <small>{format.description}</small>
-              </button>
-            );
-          })}
+                  <strong>{depth.label}</strong>
+                  <small>{depth.description}</small>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
 
-      <div className="ase-section">
-        <button
-          type="button"
-          className="ase-collapse-trigger"
-          aria-expanded={advancedOpen}
-          onClick={() => setAdvancedOpen((open) => !open)}
-        >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <SlidersHorizontal size={14} /> 4. Advanced Custom Instructions
-          </span>
-          <ChevronDown
-            size={15}
-            style={{
-              transform: advancedOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-              transition: 'transform 0.2s ease',
-            }}
-          />
-        </button>
+        <div className="ase-bento-cell ase-bento-format">
+          <div className="ase-section-head">
+            <span className="ase-section-title">
+              <span className="ase-index">03</span> Output Format
+            </span>
+            <span className="ase-section-hint">Document structure &amp; presentation</span>
+          </div>
+          <div className="ase-format-grid" role="group" aria-label="Output Format">
+            {OUTPUT_FORMATS.map((format) => {
+              const selected = value.outputFormat === format.id;
+              return (
+                <button
+                  key={format.id}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={selected}
+                  className={`ase-card${selected ? ' is-selected' : ''}`}
+                  onClick={() => onChange({ ...value, outputFormat: format.id })}
+                >
+                  <div className="ase-card-top">
+                    <strong>{format.label}</strong>
+                    {selected && (
+                      <span className="ase-check">
+                        <Check size={11} strokeWidth={3} />
+                      </span>
+                    )}
+                  </div>
+                  <small>{format.description}</small>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-        <AnimatePresence initial={false}>
-          {advancedOpen && (
-            <motion.div
-              className="ase-collapse-body"
-              initial={reducedMotion ? false : { opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={reducedMotion ? undefined : { opacity: 0, height: 0 }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <textarea
-                className="ase-textarea"
-                aria-label="Advanced Custom Instructions"
-                disabled={disabled}
-                maxLength={1500}
-                value={value.customInstructions}
-                onChange={(event) => onChange({ ...value, customInstructions: event.target.value })}
-                placeholder="Tell the AI how you want your research paper analyzed..."
-              />
-              <div className="ase-example-chips" aria-label="Example custom instructions">
-                {EXAMPLE_INSTRUCTIONS.map((example) => (
-                  <button
-                    key={example}
-                    type="button"
-                    disabled={disabled}
-                    className="ase-example-chip"
-                    onClick={() => {
-                      const current = value.customInstructions.trim();
-                      const next = current ? `${current}\n${example}` : example;
-                      onChange({ ...value, customInstructions: next.slice(0, 1500) });
-                    }}
-                  >
-                    + {example}
-                  </button>
-                ))}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <div className="ase-bento-cell">
+          <button
+            type="button"
+            className="ase-collapse-trigger"
+            aria-expanded={advancedOpen}
+            onClick={() => setAdvancedOpen((open) => !open)}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <span className="ase-index">04</span>
+              <SlidersHorizontal size={14} /> Advanced Custom Instructions
+            </span>
+            <ChevronDown
+              size={15}
+              style={{
+                transform: advancedOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                transition: 'transform 0.2s ease',
+              }}
+            />
+          </button>
+
+          <AnimatePresence initial={false}>
+            {advancedOpen && (
+              <motion.div
+                className="ase-collapse-body"
+                initial={reducedMotion ? false : { opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={reducedMotion ? undefined : { opacity: 0, height: 0 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <textarea
+                  className="ase-textarea"
+                  aria-label="Advanced Custom Instructions"
+                  disabled={disabled}
+                  maxLength={1500}
+                  value={value.customInstructions}
+                  onChange={(event) => onChange({ ...value, customInstructions: event.target.value })}
+                  placeholder="Tell the AI how you want your research paper analyzed..."
+                />
+                <div className="ase-example-chips" aria-label="Example custom instructions">
+                  {EXAMPLE_INSTRUCTIONS.map((example) => (
+                    <button
+                      key={example}
+                      type="button"
+                      disabled={disabled}
+                      className="ase-example-chip"
+                      onClick={() => {
+                        const current = value.customInstructions.trim();
+                        const next = current ? `${current}\n${example}` : example;
+                        onChange({ ...value, customInstructions: next.slice(0, 1500) });
+                      }}
+                    >
+                      + {example}
+                    </button>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
     </section>
   );
