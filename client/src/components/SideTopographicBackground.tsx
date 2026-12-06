@@ -235,6 +235,7 @@ export default function SideTopographicBackground({
     };
 
     measureCard();
+    const rafMeasure = requestAnimationFrame(measureCard);
 
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined' && cardRef?.current) {
@@ -242,6 +243,7 @@ export default function SideTopographicBackground({
       resizeObserver.observe(cardRef.current);
     }
     window.addEventListener('resize', measureCard);
+    window.addEventListener('scroll', measureCard, { passive: true });
 
     const isOverCard = (x: number, y: number) =>
       x >= state.card.left - 8 &&
@@ -295,31 +297,26 @@ export default function SideTopographicBackground({
     window.addEventListener('touchmove', onTouchMove, { passive: true });
     document.addEventListener('mouseleave', onMouseLeave);
 
-    const gutterMaskAt = (x: number, side: 'left' | 'right'): number => {
-      if (side === 'left') {
-        if (x >= state.card.left) return 0;
-        const fade = smoothstep(state.card.left, Math.max(0, state.card.left - edgeFadeWidth), x);
-        const outerBoost = 0.72 + 0.28 * (1 - Math.min(1, x / Math.max(1, state.card.left)));
-        return fade * outerBoost;
-      }
-      if (x <= state.card.right) return 0;
-      const fade = smoothstep(state.card.right, Math.min(state.width, state.card.right + edgeFadeWidth), x);
-      const span = Math.max(1, state.width - state.card.right);
-      const outerBoost = 0.72 + 0.28 * Math.min(1, (x - state.card.right) / span);
+    const cardFrameMaskAt = (x: number, y: number): number => {
+      const dx = Math.max(state.card.left - x, 0, x - state.card.right);
+      const dy = Math.max(state.card.top - y, 0, y - state.card.bottom);
+      if (dx <= 0 && dy <= 0) return 0;
+
+      // Crisp 14px vertical feather so upper and lower bands remain rich even on compact viewports
+      const vertFade = Math.min(14, edgeFadeWidth * 0.16);
+      const nx = dx / Math.max(1, edgeFadeWidth);
+      const ny = dy / Math.max(1, vertFade);
+      const normDist = Math.hypot(nx, ny);
+
+      const fade = smoothstep(0, 1, normDist);
+      const edgeNormX = Math.abs(x - state.width * 0.5) / Math.max(1, state.width * 0.5);
+      const edgeNormY = Math.abs(y - state.height * 0.5) / Math.max(1, state.height * 0.5);
+      const outerBoost = 0.78 + 0.22 * Math.min(1, Math.max(edgeNormX, edgeNormY));
       return fade * outerBoost;
     };
 
-    const drawDotMatrixGutter = (
-      xStart: number,
-      xEnd: number,
-      side: 'left' | 'right',
-      spacing: number,
-      time: number,
-    ) => {
-      const gutterW = xEnd - xStart;
-      if (gutterW < 40) return;
-
-      const cols = Math.ceil(gutterW / spacing) + 2;
+    const drawDotMatrixFrame = (spacing: number, time: number) => {
+      const cols = Math.ceil(state.width / spacing) + 2;
       const rows = Math.ceil(state.height / spacing) + 2;
       const needed = cols * rows;
       if (state.heightGrid.length < needed) {
@@ -333,19 +330,24 @@ export default function SideTopographicBackground({
       const driftX = time * 0.06 * waveSpeed;
       const driftY = time * 0.042 * waveSpeed;
 
-      // 1. Sample 3D elevation height at each dot lattice point
+      // 1. Sample 3D elevation height outside the card safe zone
       for (let r = 0; r < rows; r++) {
         const py = r * spacing;
         const rowOff = r * cols;
+        const inCardY = py > state.card.top + spacing && py < state.card.bottom - spacing;
+
         for (let c = 0; c < cols; c++) {
-          const px = xStart + c * spacing;
+          const px = c * spacing;
+          if (inCardY && px > state.card.left + spacing && px < state.card.right - spacing) {
+            heights[rowOff + c] = -0.25;
+            continue;
+          }
+
           const n1 = simplex2D(px * freq1 + driftX, py * freq1 - driftY);
           const n2 = simplex2D(px * freq2 - driftY * 0.7 + n1 * 0.45, py * freq2 + driftX * 0.55);
-          // Folded ridge shaping (resembling the sculpted relief in the reference)
           const ridge = 1 - Math.abs(n1 * 0.72 + n2 * 0.28);
           let h = ridge * ridge * 1.15 - 0.25;
 
-          // Ripple wave height modulation
           for (let k = 0; k < state.ripples.length; k++) {
             const rp = state.ripples[k];
             const rd = Math.hypot(px - rp.x, py - rp.y);
@@ -364,23 +366,20 @@ export default function SideTopographicBackground({
       const gradPrimary = activeGrad.primary;
       const gradSecondary = activeGrad.secondary;
 
-      // 2. Soft circular neon interaction glow clipped strictly to gutter
+      // 2. Soft circular neon interaction glow clipped around the card (left, right, upper, lower)
       if (state.hover > 0.01 && glowIntensity > 0) {
-        const gMask = gutterMaskAt(state.pointerX, side);
+        const gMask = cardFrameMaskAt(state.pointerX, state.pointerY);
         if (gMask > 0.01) {
           ctx.save();
           ctx.beginPath();
-          if (side === 'left') {
-            ctx.rect(0, 0, Math.max(0, state.card.left - 10), state.height);
-          } else {
-            ctx.rect(
-              Math.min(state.width, state.card.right + 10),
-              0,
-              Math.max(0, state.width - state.card.right),
-              state.height,
-            );
-          }
-          ctx.clip();
+          ctx.rect(0, 0, state.width, state.height);
+          ctx.rect(
+            state.card.left,
+            state.card.top,
+            Math.max(0, state.card.right - state.card.left),
+            Math.max(0, state.card.bottom - state.card.top),
+          );
+          ctx.clip('evenodd');
 
           const grad = ctx.createRadialGradient(
             state.pointerX,
@@ -401,35 +400,36 @@ export default function SideTopographicBackground({
           );
           grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.fillStyle = grad;
-          ctx.fillRect(xStart, 0, gutterW, state.height);
+          ctx.fillRect(0, 0, state.width, state.height);
           ctx.restore();
         }
       }
 
-      // 3. Render 3D displaced & normal-shaded halftone dots
+      // 3. Render 3D displaced & normal-shaded halftone dots in all four surrounding regions
       const maxDotR = spacing * 0.42;
       const minDotR = spacing * 0.07;
 
-      for (let r = 1; r < rows - 1; r++) {
+      for (let r = 0; r < rows; r++) {
         const baseY = r * spacing;
         const rowOff = r * cols;
-        for (let c = 1; c < cols - 1; c++) {
-          const baseX = xStart + c * spacing;
-          const gMask = gutterMaskAt(baseX, side);
+        const rPrev = Math.max(0, r - 1) * cols;
+        const rNext = Math.min(rows - 1, r + 1) * cols;
+        for (let c = 0; c < cols; c++) {
+          const baseX = c * spacing;
+          const gMask = cardFrameMaskAt(baseX, baseY);
           if (gMask <= 0.01) continue;
 
+          const cPrev = Math.max(0, c - 1);
+          const cNext = Math.min(cols - 1, c + 1);
           const h = heights[rowOff + c];
-          const hx = heights[rowOff + c + 1] - heights[rowOff + c - 1];
-          const hy = heights[rowOff + cols + c] - heights[rowOff - cols + c];
+          const hx = heights[rowOff + cNext] - heights[rowOff + cPrev];
+          const hy = heights[rNext + c] - heights[rPrev + c];
 
-          // Directional lighting from top-left (-0.65, -0.75) to sculpt valleys & ridges
           const light = Math.max(0, Math.min(1, 0.42 + h * 0.46 - hx * 0.85 - hy * 0.95));
 
-          // Subtle 3D relief parallax shift along surface normal/height
           let drawX = baseX - hx * 11.5;
           let drawY = baseY - h * 8.5 - hy * 9.0;
 
-          // Mouse-reactive magnetic displacement & neon illumination
           let prox = 0;
           if (state.hover > 0.005) {
             const dx = baseX - state.pointerX;
@@ -444,13 +444,11 @@ export default function SideTopographicBackground({
             }
           }
 
-          // Skip dots completely hidden in deep shadow valleys unless illuminated by cursor
           const intensity = Math.min(1, light * 0.88 + prox * 0.72);
           if (intensity < 0.07) continue;
 
           const dotRadius = minDotR + (maxDotR - minDotR) * Math.pow(intensity, 1.05);
 
-          // Restrained dark-sage/mint-teal at rest; dynamic multi-stop neon gradient near cursor
           let cr = mintRgb[0] * 0.62 + seafoamRgb[0] * 0.38;
           let cg = mintRgb[1] * 0.62 + seafoamRgb[1] * 0.38;
           let cb = mintRgb[2] * 0.62 + seafoamRgb[2] * 0.38;
@@ -509,10 +507,7 @@ export default function SideTopographicBackground({
         const isCompact = state.width < 1024;
         const spacing = isCompact ? 11.5 : 9.5;
 
-        // Left gutter only
-        drawDotMatrixGutter(0, Math.max(0, state.card.left), 'left', spacing, state.elapsed);
-        // Right gutter only
-        drawDotMatrixGutter(Math.min(state.width, state.card.right), state.width, 'right', spacing, state.elapsed);
+        drawDotMatrixFrame(spacing, state.elapsed);
       }
 
       if (!prefersReduced) {
@@ -527,9 +522,11 @@ export default function SideTopographicBackground({
     }
 
     return () => {
+      cancelAnimationFrame(rafMeasure);
       if (rafId) cancelAnimationFrame(rafId);
       resizeObserver?.disconnect();
       window.removeEventListener('resize', measureCard);
+      window.removeEventListener('scroll', measureCard);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('mouseleave', onMouseLeave);
