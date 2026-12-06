@@ -1,13 +1,16 @@
 import { ArrowRight } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 
 interface FinalCTAProps {
   onGetStarted: () => void;
 }
 
 export default function FinalCTA({ onGetStarted }: FinalCTAProps) {
+  const reducedMotion = useReducedMotion();
+
   return (
     <section
-      className="rl-section rl-section-alt"
+      className="rl-section rl-section-alt rl-final-cta"
       style={{
         background:
           'radial-gradient(ellipse 60% 60% at 50% 50%, rgba(102, 139, 255, 0.14), transparent 70%), var(--rl-bg-alt)',
@@ -24,12 +27,25 @@ export default function FinalCTA({ onGetStarted }: FinalCTAProps) {
           research possibilities with ResearchLens.
         </p>
         <div className="rl-hero-ctas" style={{ justifyContent: 'center', marginTop: 26 }}>
-          <button type="button" className="rl-btn rl-btn-primary" onClick={onGetStarted}>
+          <motion.button
+            type="button"
+            className="rl-btn rl-btn-primary"
+            onClick={onGetStarted}
+            whileHover={reducedMotion ? undefined : { scale: 1.02, y: -1 }}
+            whileTap={reducedMotion ? undefined : { scale: 0.98 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          >
             Get Started with ResearchLens <ArrowRight size={16} />
-          </button>
-          <a href="#platform" className="rl-btn rl-btn-secondary">
+          </motion.button>
+          <motion.a
+            href="#platform"
+            className="rl-btn rl-btn-secondary"
+            whileHover={reducedMotion ? undefined : { scale: 1.015, y: -1 }}
+            whileTap={reducedMotion ? undefined : { scale: 0.985 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          >
             Explore the Platform
-          </a>
+          </motion.a>
         </div>
       </div>
     </section>

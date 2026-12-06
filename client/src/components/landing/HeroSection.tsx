@@ -1,51 +1,216 @@
+import { useEffect, useRef } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { motion, useReducedMotion } from 'motion/react';
 import { ArrowRight, BarChart2, GitBranch, Layers, Lightbulb, Sparkles } from 'lucide-react';
+
+gsap.registerPlugin(ScrollTrigger);
+
+const EASE_OUT_EXPO = [0.22, 1, 0.36, 1] as const;
 
 interface HeroSectionProps {
   onStartResearching: () => void;
 }
 
 export default function HeroSection({ onStartResearching }: HeroSectionProps) {
+  const heroRef = useRef<HTMLElement>(null);
+  const reducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    const el = heroRef.current;
+    if (!el || reducedMotion) return;
+
+    const mm = gsap.matchMedia();
+    const ctx = gsap.context(() => {
+      mm.add('(min-width: 1024px)', () => {
+        gsap.to('.rl-hero-bg-layer', {
+          yPercent: 18,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: el,
+            start: 'top top',
+            end: 'bottom top',
+            scrub: 0.6,
+          },
+        });
+
+        gsap.to('.rl-hero-mid-layer', {
+          yPercent: 10,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: el,
+            start: 'top top',
+            end: 'bottom top',
+            scrub: 0.6,
+          },
+        });
+
+        gsap.to('.rl-hero-fg-layer', {
+          yPercent: -8,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: el,
+            start: 'top top',
+            end: 'bottom top',
+            scrub: 0.6,
+          },
+        });
+      });
+
+      const floatPills = el.querySelectorAll<HTMLElement>('.rl-hero-float-pill');
+      floatPills.forEach((pill, index) => {
+        gsap.to(pill, {
+          y: index % 2 === 0 ? -8 : 8,
+          x: index % 2 === 0 ? 4 : -4,
+          duration: 3.1 + index * 0.65,
+          delay: index * 0.35,
+          repeat: -1,
+          yoyo: true,
+          ease: 'sine.inOut',
+        });
+      });
+    }, el);
+
+    return () => {
+      ctx.revert();
+      mm.revert();
+    };
+  }, [reducedMotion]);
+
   return (
-    <section id="top" className="rl-hero">
-      <div className="rl-container rl-hero-grid">
+    <section id="top" ref={heroRef} className="rl-hero">
+      <div className="rl-hero-bg-layer" aria-hidden="true">
+        <div className="rl-hero-orb rl-hero-orb-1" />
+        <div className="rl-hero-orb rl-hero-orb-2" />
+        <div className="rl-hero-grid-pattern" />
+      </div>
+
+      <div className="rl-hero-mid-layer" aria-hidden="true">
+        <svg className="rl-hero-constellation" viewBox="0 0 1200 620" fill="none" preserveAspectRatio="xMidYMid slice">
+          <path d="M 110 140 L 320 95 L 540 190 L 790 110 L 1060 175" stroke="rgba(102, 139, 255, 0.16)" strokeWidth="1" />
+          <path d="M 220 460 L 470 390 L 720 470 L 980 350" stroke="rgba(53, 198, 189, 0.14)" strokeWidth="1" />
+          <circle cx="320" cy="95" r="3" fill="rgba(169, 184, 255, 0.35)" />
+          <circle cx="540" cy="190" r="3.5" fill="rgba(53, 198, 189, 0.4)" />
+          <circle cx="790" cy="110" r="3" fill="rgba(102, 139, 255, 0.4)" />
+          <circle cx="470" cy="390" r="3" fill="rgba(53, 198, 189, 0.35)" />
+          <circle cx="980" cy="350" r="3.5" fill="rgba(169, 184, 255, 0.35)" />
+        </svg>
+      </div>
+
+      <div className="rl-container rl-hero-grid" style={{ position: 'relative', zIndex: 2 }}>
         <div className="rl-hero-copy">
-          <div className="rl-eyebrow">
+          <motion.div
+            className="rl-eyebrow"
+            initial={reducedMotion ? false : { opacity: 0, y: 14, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.55, delay: 0.08, ease: EASE_OUT_EXPO }}
+          >
             <span className="rl-eyebrow-dot" aria-hidden="true" />
             AI-POWERED ACADEMIC RESEARCH INTELLIGENCE
-          </div>
+          </motion.div>
 
           <h1 className="rl-h1">
-            See Beyond the Literature.
-            <br />
-            Discover What Research Hasn&apos;t Answered.
+            <span className="rl-h1-line-mask">
+              <motion.span
+                style={{ display: 'block' }}
+                initial={reducedMotion ? false : { y: '108%', opacity: 0 }}
+                animate={{ y: '0%', opacity: 1 }}
+                transition={{ duration: 0.78, delay: 0.16, ease: EASE_OUT_EXPO }}
+              >
+                See Beyond the Literature.
+              </motion.span>
+            </span>
+            <span className="rl-h1-line-mask">
+              <motion.span
+                className="rl-h1-highlight"
+                style={{ display: 'block' }}
+                initial={reducedMotion ? false : { y: '108%', opacity: 0 }}
+                animate={{ y: '0%', opacity: 1 }}
+                transition={{ duration: 0.84, delay: 0.28, ease: EASE_OUT_EXPO }}
+              >
+                Discover What Research Hasn&apos;t Answered.
+              </motion.span>
+            </span>
           </h1>
 
-          <p className="rl-lead">
+          <motion.p
+            className="rl-lead"
+            initial={reducedMotion ? false : { opacity: 0, y: 22 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.4, ease: EASE_OUT_EXPO }}
+          >
             Transform scholarly publications into structured research intelligence. Analyze papers, compare
             methodologies, uncover research gaps, and explore the connections shaping academic discovery.
-          </p>
+          </motion.p>
 
-          <div className="rl-hero-ctas">
-            <button type="button" className="rl-btn rl-btn-primary" onClick={onStartResearching}>
+          <motion.div
+            className="rl-hero-ctas"
+            initial={reducedMotion ? false : { opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.65, delay: 0.5, ease: EASE_OUT_EXPO }}
+          >
+            <motion.button
+              type="button"
+              className="rl-btn rl-btn-primary"
+              onClick={onStartResearching}
+              whileHover={reducedMotion ? undefined : { scale: 1.025, y: -2 }}
+              whileTap={reducedMotion ? undefined : { scale: 0.975 }}
+              transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+            >
               Start Researching <ArrowRight size={16} />
-            </button>
-            <a href="#platform" className="rl-btn rl-btn-secondary">
+            </motion.button>
+            <motion.a
+              href="#platform"
+              className="rl-btn rl-btn-secondary"
+              whileHover={reducedMotion ? undefined : { scale: 1.02, y: -1 }}
+              whileTap={reducedMotion ? undefined : { scale: 0.98 }}
+              transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+            >
               Explore the Platform
-            </a>
-          </div>
+            </motion.a>
+          </motion.div>
 
-          <div className="rl-credibility">One workspace. Multiple dimensions of academic research.</div>
+          <motion.div
+            className="rl-credibility"
+            initial={reducedMotion ? false : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.6, ease: EASE_OUT_EXPO }}
+          >
+            One workspace. Multiple dimensions of academic research.
+          </motion.div>
         </div>
 
-        <div className="rl-hero-visual" aria-label="ResearchLens workspace interface preview">
-          <div className="rl-visual-topbar">
-            <span>RESEARCHLENS · WORKSPACE INTELLIGENCE</span>
-            <span className="rl-visual-badge">ILLUSTRATIVE PREVIEW</span>
+        <div className="rl-hero-fg-layer">
+          <div className="rl-hero-float-pill rl-float-top" aria-hidden="true">
+            <span className="rl-eyebrow-dot" />
+            <span>Citation Lineage Active</span>
+          </div>
+          <div className="rl-hero-float-pill rl-float-bottom" aria-hidden="true">
+            <Sparkles size={12} color="#35C6BD" />
+            <span>Evidence-Linked Gaps</span>
           </div>
 
-          <div className="rl-bento-grid">
-            {/* Bento Cell 1: Paper Analysis Brief */}
-            <div className="rl-mini-card rl-bento-wide">
+          <motion.div
+            className="rl-hero-visual"
+            aria-label="ResearchLens workspace interface preview"
+            initial={reducedMotion ? false : { opacity: 0, scale: 0.94, y: 26 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.85, delay: 0.24, ease: EASE_OUT_EXPO }}
+          >
+            <div className="rl-visual-topbar">
+              <span>RESEARCHLENS · WORKSPACE INTELLIGENCE</span>
+              <span className="rl-visual-badge">ILLUSTRATIVE PREVIEW</span>
+            </div>
+
+            <div className="rl-bento-grid">
+              {/* Bento Cell 1: Paper Analysis Brief */}
+              <motion.div
+                className="rl-mini-card rl-bento-wide"
+                initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.4, ease: EASE_OUT_EXPO }}
+                whileHover={reducedMotion ? undefined : { y: -3 }}
+              >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="rl-mini-label">
                   <Sparkles size={11} style={{ display: 'inline', marginRight: 5 }} />
@@ -63,10 +228,16 @@ export default function HeroSection({ onStartResearching }: HeroSectionProps) {
                 <span className="rl-chip">Dataset: PubMedQA / BioASQ</span>
                 <span className="rl-chip">Figures: 4 Extracted</span>
               </div>
-            </div>
+              </motion.div>
 
-            {/* Bento Cell 2: Citation Lineage Circuit Hub (Video-inspired style) */}
-            <div className="rl-mini-card rl-bento-wide rl-lineage-bento">
+              {/* Bento Cell 2: Citation Lineage Circuit Hub (Video-inspired style) */}
+              <motion.div
+                className="rl-mini-card rl-bento-wide rl-lineage-bento"
+                initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.48, ease: EASE_OUT_EXPO }}
+                whileHover={reducedMotion ? undefined : { y: -3 }}
+              >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="rl-mini-label">
                   <GitBranch size={11} style={{ display: 'inline', marginRight: 5 }} />
@@ -124,10 +295,16 @@ export default function HeroSection({ onStartResearching }: HeroSectionProps) {
                   <span className="rl-circuit-pill rl-pill-indigo">Lineage</span>
                 </div>
               </div>
-            </div>
+              </motion.div>
 
-            {/* Bento Cell 3: Multi-Dimension Matrix (replaces Research Velocity) */}
-            <div className="rl-mini-card">
+              {/* Bento Cell 3: Multi-Dimension Matrix (replaces Research Velocity) */}
+              <motion.div
+                className="rl-mini-card"
+                initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.56, ease: EASE_OUT_EXPO }}
+                whileHover={reducedMotion ? undefined : { y: -3 }}
+              >
               <span className="rl-mini-label">
                 <Layers size={11} style={{ display: 'inline', marginRight: 5 }} />
                 SYNTHESIS MATRIX
@@ -145,10 +322,16 @@ export default function HeroSection({ onStartResearching }: HeroSectionProps) {
               <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--rl-text-muted)' }}>
                 Methods, datasets &amp; figures mapped to citations.
               </p>
-            </div>
+              </motion.div>
 
-            {/* Bento Cell 4: Candidate Gap Indicator */}
-            <div className="rl-mini-card">
+              {/* Bento Cell 4: Candidate Gap Indicator */}
+              <motion.div
+                className="rl-mini-card"
+                initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.64, ease: EASE_OUT_EXPO }}
+                whileHover={reducedMotion ? undefined : { y: -3 }}
+              >
               <span className="rl-mini-label">
                 <Lightbulb size={11} style={{ display: 'inline', marginRight: 5 }} />
                 GAP SIGNAL
@@ -159,8 +342,9 @@ export default function HeroSection({ onStartResearching }: HeroSectionProps) {
               <div>
                 <span className="rl-chip">Candidate</span>
               </div>
+              </motion.div>
             </div>
-          </div>
+          </motion.div>
         </div>
       </div>
     </section>

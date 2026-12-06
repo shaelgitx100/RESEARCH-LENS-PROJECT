@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Check, Copy, X } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Check, Copy, X } from 'lucide-react';
 import { ResearchLensMark } from './Navbar';
 
 interface FooterProps {
@@ -113,6 +113,9 @@ export default function Footer({ onSignIn, onCreateAccount, onPrivacyPolicy, onT
           <div className="rl-footer-bottom">
             <span>&copy; {year} ResearchLens. All rights reserved.</span>
             <span>From academic literature to research intelligence.</span>
+            <a href="#top" className="rl-footer-top-link" aria-label="Back to top">
+              Back to top <ArrowUp size={14} aria-hidden="true" />
+            </a>
           </div>
         </div>
       </footer>
