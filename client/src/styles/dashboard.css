@@ -1361,6 +1361,13 @@
 /* The shared logo also appears outside .app on sign-in and registration screens. */
 .auth-shell {
   --accent: #12c8dc;
+  position: relative;
+  isolation: isolate;
+}
+
+.auth-card {
+  position: relative;
+  z-index: 2;
 }
 
 .auth-card .brand {
