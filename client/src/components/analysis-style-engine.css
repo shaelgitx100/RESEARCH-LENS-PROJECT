@@ -250,6 +250,7 @@
 .ase-card {
   position: relative;
   isolation: isolate;
+  overflow: hidden;
   display: grid;
   align-content: start;
   gap: 6px;
@@ -261,21 +262,97 @@
   color: #f1f5f9;
   cursor: pointer;
   transition:
-    border-color 0.22s ease,
-    background-color 0.22s ease,
-    box-shadow 0.22s ease,
-    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    border-color 0.24s ease,
+    background-color 0.24s ease,
+    box-shadow 0.28s ease;
 }
 
 .ase-card:hover:not(:disabled) {
-  border-color: rgba(99, 102, 241, 0.45);
-  background: rgba(26, 35, 54, 0.9);
-  transform: translateY(-2px) scale(1.01);
-  box-shadow: 0 12px 26px -14px rgba(15, 23, 42, 0.85);
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(26, 36, 56, 0.92);
+  box-shadow:
+    0 16px 32px -14px rgba(2, 6, 23, 0.85),
+    0 0 24px -8px rgba(56, 189, 248, 0.24);
 }
 
-.ase-card:active:not(:disabled) {
-  transform: scale(0.985);
+/* ── Pointer-Tracking Spotlight, Luminous Border & Glass Sheen ── */
+.ase-interactive {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.ase-spotlight {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    220px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(56, 189, 248, 0.22),
+    rgba(139, 92, 246, 0.11) 45%,
+    transparent 74%
+  );
+  transition: opacity 0.24s ease;
+}
+
+.ase-interactive:hover:not(:disabled) .ase-spotlight {
+  opacity: 1;
+}
+
+.ase-interactive::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  padding: 1.5px;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    180px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(56, 189, 248, 0.85),
+    rgba(139, 92, 246, 0.5) 45%,
+    transparent 74%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  transition: opacity 0.24s ease;
+}
+
+.ase-interactive:hover:not(:disabled):not(.is-selected)::after {
+  opacity: 1;
+}
+
+.ase-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.09) 48%,
+    rgba(56, 189, 248, 0.12) 52%,
+    transparent 72%
+  );
+  transform: translateX(-125%);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ase-card:hover:not(:disabled) .ase-sheen {
+  transform: translateX(125%);
+}
+
+.ase-card > :not(.ase-spotlight):not(.ase-sheen),
+.ase-depth-btn > :not(.ase-spotlight):not(.ase-depth-pill),
+.ase-collapse-trigger > :not(.ase-spotlight) {
+  position: relative;
+  z-index: 1;
 }
 
 .ase-card.is-selected {
@@ -467,10 +544,11 @@
   transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
 }
 
-.ase-example-chip:hover {
-  border-color: rgba(56, 189, 248, 0.5);
-  color: #e2e8f0;
-  background: rgba(30, 41, 59, 0.9);
+.ase-example-chip:hover:not(:disabled) {
+  border-color: rgba(56, 189, 248, 0.58);
+  color: #f8fafc;
+  background: rgba(30, 41, 59, 0.94);
+  box-shadow: 0 6px 16px -6px rgba(56, 189, 248, 0.35);
 }
 
 /* ── AI Processing Animation Panel ── */
@@ -667,6 +745,24 @@
   box-shadow: 0 10px 24px -12px rgba(59, 130, 246, 0.25);
 }
 
+.app.theme-light .ase-spotlight {
+  background: radial-gradient(
+    220px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(14, 165, 233, 0.14),
+    rgba(99, 102, 241, 0.08) 45%,
+    transparent 74%
+  );
+}
+
+.app.theme-light .ase-sheen {
+  background: linear-gradient(
+    115deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.65) 50%,
+    transparent 72%
+  );
+}
+
 .app.theme-light .ase-depth-group,
 .app.theme-light .ase-textarea {
   background: #f1f5f9;
@@ -695,5 +791,10 @@
   .ase-indeterminate-bar,
   .ase-skeleton-card {
     animation: none;
+  }
+  .ase-spotlight,
+  .ase-sheen,
+  .ase-interactive::after {
+    display: none;
   }
 }
