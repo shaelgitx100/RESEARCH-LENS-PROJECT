@@ -17,6 +17,7 @@ import { Notification } from '../Models/Notification.js';
 import { isDatabaseConnected } from '../Config/db.js';
 import citationRoutes from './citationRoutes.js';
 import researchGapRoutes from './researchGapRoutes.js';
+import supportRoutes from './supportRoutes.js';
 import { searchProvider, type Provider } from '../Integrations/providers.js';
 import { enrichAndVerifyPdfAvailability, extractHtmlPdfUrls, isPublicHttpUrl } from '../Integrations/pdfAvailability.js';
 import { getOpenAlexTrends, searchRecentOpenAlex } from '../Integrations/openAlex.js';
@@ -1986,4 +1987,5 @@ router.delete('/reports/:id', requireDatabase, authenticate, wrap(async (req, re
 router.use('/citations', requireDatabase, citationRoutes);
 router.use('/research-gaps', requireDatabase, researchGapRoutes);
 router.use('/ai', aiRoutes);
+router.use(supportRoutes);
 export default router;

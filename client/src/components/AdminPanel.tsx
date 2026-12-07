@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, RefreshCw, Sparkles, Terminal, TrendingUp } from 'lucide-react';
+import { ArrowLeft, MessageSquare, RefreshCw, Sparkles, Terminal, TrendingUp } from 'lucide-react';
+import AdminSupportSection from './AdminSupportSection';
 import {
   Area,
   AreaChart,
@@ -67,6 +68,17 @@ const DARK_TOOLTIP_STYLE: CSSProperties = {
   fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
   fontSize: '12px',
   boxShadow: '0 14px 34px rgba(0, 0, 0, 0.65)',
+};
+
+const DARK_TOOLTIP_ITEM_STYLE: CSSProperties = {
+  color: '#e0f7ff',
+  fontWeight: 600,
+};
+
+const DARK_TOOLTIP_LABEL_STYLE: CSSProperties = {
+  color: '#7dd3fc',
+  fontWeight: 700,
+  marginBottom: '4px',
 };
 
 const DARK_BAR_CURSOR = {
@@ -198,6 +210,19 @@ export default function AdminPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [morphKey, setMorphKey] = useState(0);
+  const [tab, setTab] = useState<'telemetry' | 'support'>('telemetry');
+  const [unreadSupport, setUnreadSupport] = useState(0);
+
+  const loadSupportStats = async () => {
+    try {
+      const res = await fetch('/api/admin/support/statistics', { headers });
+      if (!res.ok) return;
+      const body = await res.json();
+      if (body?.statistics) setUnreadSupport(body.statistics.unread || 0);
+    } catch {
+      // Non-blocking badge poll.
+    }
+  };
 
   const loadAnalytics = async () => {
     setLoading(true);
@@ -217,6 +242,11 @@ export default function AdminPanel({
 
   useEffect(() => {
     void loadAnalytics();
+    void loadSupportStats();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void loadSupportStats();
+    }, 30000);
+    return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -264,17 +294,55 @@ export default function AdminPanel({
         </div>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="button secondary" onClick={() => setMorphKey((k) => k + 1)}>
-            <Sparkles size={14} /> Re-assemble Logo
+          <button
+            type="button"
+            className={`button ${tab === 'telemetry' ? 'primary' : 'secondary'}`}
+            onClick={() => setTab('telemetry')}
+          >
+            <Terminal size={14} /> Telemetry
           </button>
-          <button type="button" className="button secondary" onClick={() => void loadAnalytics()} disabled={loading}>
-            <RefreshCw size={14} /> {loading ? 'Syncing…' : 'Sync'}
+          <button
+            type="button"
+            className={`button ${tab === 'support' ? 'primary' : 'secondary'}`}
+            onClick={() => setTab('support')}
+          >
+            <MessageSquare size={14} /> Messages &amp; Support
+            {unreadSupport > 0 && (
+              <span
+                style={{
+                  marginLeft: 4,
+                  padding: '1px 7px',
+                  borderRadius: 999,
+                  background: '#00ff9d',
+                  color: '#03120b',
+                  fontSize: 10,
+                  fontWeight: 800,
+                }}
+              >
+                {unreadSupport}
+              </span>
+            )}
           </button>
+          {tab === 'telemetry' && (
+            <>
+              <button type="button" className="button secondary" onClick={() => setMorphKey((k) => k + 1)}>
+                <Sparkles size={14} /> Re-assemble Logo
+              </button>
+              <button type="button" className="button secondary" onClick={() => void loadAnalytics()} disabled={loading}>
+                <RefreshCw size={14} /> {loading ? 'Syncing…' : 'Sync'}
+              </button>
+            </>
+          )}
           <button type="button" className="button secondary" onClick={onBack}>
             <ArrowLeft size={14} /> Exit HUD
           </button>
         </div>
       </div>
+
+      {tab === 'support' ? (
+        <AdminSupportSection headers={headers} onUnreadCountChange={setUnreadSupport} />
+      ) : (
+        <>
 
       {error && (
         <div className="alert" role="alert">
@@ -426,7 +494,7 @@ export default function AdminPanel({
                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(56,189,248,0.1)" />
                       <XAxis dataKey="label" tick={{ fill: '#9aa8bc', fontSize: 10 }} />
                       <YAxis tick={{ fill: '#9aa8bc', fontSize: 10 }} allowDecimals={false} />
-                      <Tooltip contentStyle={DARK_TOOLTIP_STYLE} cursor={{ stroke: 'rgba(0,255,157,0.4)' }} />
+                      <Tooltip contentStyle={DARK_TOOLTIP_STYLE} itemStyle={DARK_TOOLTIP_ITEM_STYLE} labelStyle={DARK_TOOLTIP_LABEL_STYLE} cursor={{ stroke: 'rgba(0,255,157,0.4)' }} />
                       <Area type="monotone" dataKey="visits" name="Visits" stroke="#00ff9d" fill="rgba(0,255,157,0.18)" strokeWidth={2} />
                       <Area type="monotone" dataKey="signups" name="Signups" stroke="#38bdf8" fill="rgba(56,189,248,0.16)" strokeWidth={2} />
                     </AreaChart>
@@ -443,7 +511,7 @@ export default function AdminPanel({
                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.07)" />
                       <XAxis dataKey="source" tick={{ fill: '#9aa8bc', fontSize: 10 }} />
                       <YAxis tick={{ fill: '#9aa8bc', fontSize: 10 }} allowDecimals={false} />
-                      <Tooltip contentStyle={DARK_TOOLTIP_STYLE} cursor={DARK_BAR_CURSOR} />
+                      <Tooltip contentStyle={DARK_TOOLTIP_STYLE} itemStyle={DARK_TOOLTIP_ITEM_STYLE} labelStyle={DARK_TOOLTIP_LABEL_STYLE} cursor={DARK_BAR_CURSOR} />
                       <Bar dataKey="count" name="Papers" fill="#38bdf8" radius={[3, 3, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
@@ -498,7 +566,7 @@ export default function AdminPanel({
                         <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
                       ))}
                     </Pie>
-                    <Tooltip contentStyle={DARK_TOOLTIP_STYLE} />
+                    <Tooltip contentStyle={DARK_TOOLTIP_STYLE} itemStyle={DARK_TOOLTIP_ITEM_STYLE} labelStyle={DARK_TOOLTIP_LABEL_STYLE} />
                     <Legend />
                   </PieChart>
                 </ResponsiveContainer>
@@ -557,6 +625,8 @@ export default function AdminPanel({
           </section>
         </>
       ) : null}
+        </>
+      )}
     </div>
   );
 }

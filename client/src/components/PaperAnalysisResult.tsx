@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Check, Copy, Download, FileDown, RefreshCw, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import GlassPillButton from './GlassPillButton';
 import VisualIntelligenceSection, { type VisualAnalysisData } from './VisualIntelligenceSection';
 import {
   ANALYSIS_DEPTHS,
@@ -174,9 +175,9 @@ export default function PaperAnalysisResult({
           <Download size={14} /> Download Analysis
         </button>
         {onRegenerate && (
-          <button type="button" className="button primary" onClick={onRegenerate} disabled={regenerating}>
+          <GlassPillButton onClick={onRegenerate} disabled={regenerating}>
             <RefreshCw size={14} /> {regenerating ? 'Regenerating…' : 'Regenerate Analysis'}
-          </button>
+          </GlassPillButton>
         )}
         {onModifyPreferences && (
           <button type="button" className="button secondary" onClick={onModifyPreferences}>

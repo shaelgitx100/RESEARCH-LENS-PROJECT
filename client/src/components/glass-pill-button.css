@@ -1,0 +1,155 @@
+/* Eyecatchy Bold 3D Extruded Button with Live Pointer Tilt & Neon Glow */
+
+.rl-apple-glass-wrap {
+  position: relative;
+  display: inline-flex;
+  perspective: 720px;
+  border-radius: 12px;
+  isolation: isolate;
+}
+
+.rl-apple-glass-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 24px;
+  border-radius: 12px;
+  border: 1px solid rgba(224, 247, 255, 0.55);
+  background: linear-gradient(135deg, #22d3ee 0%, #3b82f6 48%, #8b5cf6 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -2px 0 rgba(15, 23, 42, 0.25),
+    0 6px 0 #312e81,
+    0 14px 28px -4px rgba(34, 211, 238, 0.45),
+    0 12px 26px -4px rgba(139, 92, 246, 0.42);
+  color: #050c18;
+  font-family: "Inter", "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  cursor: pointer;
+  overflow: hidden;
+  isolation: isolate;
+  transform-style: preserve-3d;
+  transform: translateY(0) rotateX(0deg) rotateY(0deg) scale(1);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.24s ease,
+    filter 0.24s ease;
+}
+
+.rl-apple-glass-btn:hover:not(:disabled) {
+  transform: translateY(-3px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.03);
+  border-color: #ffffff;
+  filter: brightness(1.08) saturate(1.12);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -2px 0 rgba(15, 23, 42, 0.2),
+    0 9px 0 #312e81,
+    0 20px 38px -4px rgba(34, 211, 238, 0.62),
+    0 16px 34px -4px rgba(139, 92, 246, 0.58);
+}
+
+.rl-apple-glass-btn:active:not(:disabled) {
+  transform: translateY(4px) rotateX(0deg) rotateY(0deg) scale(0.985);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.5),
+    0 2px 0 #312e81,
+    0 6px 14px -4px rgba(34, 211, 238, 0.45);
+  transition-duration: 0.08s;
+}
+
+.rl-apple-glass-btn:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: 4px;
+}
+
+.rl-apple-glass-btn:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 4px 0 #312e81;
+}
+
+/* Pointer-tracking 3D specular spotlight */
+.rl-apple-glass-specular {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    135px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.58),
+    rgba(255, 255, 255, 0.16) 46%,
+    transparent 74%
+  );
+  transition: opacity 0.22s ease;
+}
+
+.rl-apple-glass-btn:hover:not(:disabled) .rl-apple-glass-specular {
+  opacity: 1;
+}
+
+/* Fast diagonal bold gloss sheen sweep */
+.rl-apple-glass-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    112deg,
+    transparent 22%,
+    rgba(255, 255, 255, 0.35) 47%,
+    rgba(255, 255, 255, 0.72) 51%,
+    transparent 76%
+  );
+  transform: translateX(-135%);
+  transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rl-apple-glass-btn:hover:not(:disabled) .rl-apple-glass-sheen {
+  transform: translateX(135%);
+}
+
+.rl-apple-glass-label {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.rl-apple-glass-label svg {
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rl-apple-glass-btn:hover:not(:disabled) .rl-apple-glass-label svg {
+  transform: scale(1.22) rotate(16deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rl-apple-glass-btn,
+  .rl-apple-glass-specular,
+  .rl-apple-glass-sheen,
+  .rl-apple-glass-label svg {
+    transition: none;
+  }
+  .rl-apple-glass-btn:hover:not(:disabled) {
+    transform: none;
+  }
+  .rl-apple-glass-specular,
+  .rl-apple-glass-sheen {
+    display: none;
+  }
+}
+

@@ -388,3 +388,133 @@
     transition: none;
   }
 }
+
+/* ── Swiss Modernist Support KPI Grid ── */
+.adm-swiss-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.15);
+  box-shadow: 0 18px 42px -24px rgba(0, 0, 0, 0.75);
+}
+
+@media (max-width: 1180px) {
+  .adm-swiss-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .adm-swiss-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.adm-swiss-kpi {
+  --kpi-accent: #94a3b8;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 16px 16px 15px;
+  text-align: left;
+  background: rgba(7, 13, 24, 0.94);
+  color: #f1f5f9;
+  cursor: pointer;
+  transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.adm-swiss-kpi::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--kpi-accent);
+  transform: scaleX(0.22);
+  transform-origin: left center;
+  opacity: 0.75;
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease;
+}
+
+.adm-swiss-kpi:hover,
+.adm-swiss-kpi.is-active {
+  background: rgba(13, 22, 38, 0.98);
+}
+
+.adm-swiss-kpi:hover::before {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+.adm-swiss-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adm-swiss-kpi-index {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: rgba(148, 163, 184, 0.78);
+}
+
+.adm-swiss-kpi-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--kpi-accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--kpi-accent) 55%, transparent);
+}
+
+.adm-swiss-kpi-num {
+  font-family: 'Manrope', 'Inter', sans-serif;
+  font-size: clamp(1.85rem, 2.5vw, 2.45rem);
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  color: #f8fafc;
+}
+
+.adm-swiss-kpi.has-alert .adm-swiss-kpi-num {
+  color: var(--kpi-accent);
+}
+
+.adm-swiss-kpi-foot {
+  display: grid;
+  gap: 3px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.adm-swiss-kpi-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #cbd5e1;
+}
+
+.adm-swiss-kpi-sub {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 10px;
+  color: rgba(148, 163, 184, 0.75);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-swiss-kpi,
+  .adm-swiss-kpi::before {
+    transition: none;
+  }
+}
