@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Library, Search, Sparkles, X } from 'lucide-react';
 
 type Feature = 'paper-summary' | 'methodology' | 'literature-review' | 'research-gap' | 'research-questions' | 'hypothesis' | 'research-proposal' | 'citation-analysis' | 'pdf-analysis' | 'research-assistant';
@@ -21,6 +21,10 @@ export default function AiResearchWorkbench({ paperId, projectId, initialFeature
   const [selectedPaperIds, setSelectedPaperIds] = useState<string[]>([]);
   const [paperSearch, setPaperSearch] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [mentionQuery, setMentionQuery] = useState('');
+  const [mentionOpen, setMentionOpen] = useState(false);
+  const [mentionStart, setMentionStart] = useState<number | null>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
   const [savingGap, setSavingGap] = useState(false);
   const [savedGap, setSavedGap] = useState(false);
   useEffect(() => { setResult(null); setSavedGap(false); }, [projectId]);
@@ -29,6 +33,38 @@ export default function AiResearchWorkbench({ paperId, projectId, initialFeature
     return paper._id && (!query || `${paper.title} ${paper.authors?.join(' ') || ''} ${paper.venue || ''}`.toLowerCase().includes(query));
   }).slice(0, 100);
   const selectedPapers = libraryPapers.filter((paper) => paper._id && selectedPaperIds.includes(paper._id));
+  const mentionMatches = libraryPapers.filter((paper) => {
+    const query = mentionQuery.trim().toLowerCase();
+    return paper._id && (!query || `${paper.title} ${paper.authors?.join(' ') || ''} ${paper.venue || ''} ${paper.source || ''}`.toLowerCase().includes(query));
+  });
+  const updatePrompt = (value: string, cursor: number) => {
+    setPrompt(value); setResult(null); setSavedGap(false);
+    const beforeCursor = value.slice(0, cursor);
+    const match = /(?:^|\s)@([^@\n]*)$/.exec(beforeCursor);
+    if (match) {
+      setMentionStart(match.index + match[0].lastIndexOf('@'));
+      setMentionQuery(match[1]);
+      setMentionOpen(true);
+    } else {
+      setMentionOpen(false); setMentionQuery(''); setMentionStart(null);
+    }
+  };
+  const attachMentionedPaper = (paper: LibraryPaper) => {
+    const textarea = promptRef.current;
+    const cursor = textarea?.selectionStart ?? prompt.length;
+    const end = textarea?.selectionEnd ?? cursor;
+    const start = mentionStart ?? cursor;
+    const mention = `@${paper.title}`;
+    const nextPrompt = `${prompt.slice(0, start)}${mention} ${prompt.slice(end)}`;
+    setPrompt(nextPrompt); setResult(null); setSavedGap(false);
+    setSelectedPaperIds((current) => current.includes(String(paper._id)) ? current : [...current, String(paper._id)]);
+    setMentionOpen(false); setMentionQuery(''); setMentionStart(null);
+    requestAnimationFrame(() => {
+      if (!textarea) return;
+      const nextCursor = start + mention.length + 1;
+      textarea.focus(); textarea.setSelectionRange(nextCursor, nextCursor);
+    });
+  };
   const togglePaper = (paperId: string) => {
     setResult(null); setSavedGap(false);
     setSelectedPaperIds((current) => current.includes(paperId)
@@ -38,7 +74,7 @@ export default function AiResearchWorkbench({ paperId, projectId, initialFeature
   const run = async () => {
     setBusy(true); setError(''); setResult(null); setSavedGap(false);
     try {
-      const selectedSources = feature === 'research-gap' ? selectedPaperIds : [];
+      const selectedSources = selectedPaperIds;
       const response = await fetch(`/api/ai/features/${feature}`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...(paperId ? { paperId } : {}), ...(projectId ? { projectId } : {}), ...(selectedSources.length ? { paperIds: selectedSources } : {}), ...(prompt.trim() ? { topic: prompt.trim(), question: prompt.trim() } : {}) }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data?.error || data?.message || `Request failed (${response.status}).`);
@@ -78,7 +114,18 @@ export default function AiResearchWorkbench({ paperId, projectId, initialFeature
         </div>}
         <small className="gap-library-scope">{selectedPaperIds.length ? 'Analysis will use only the selected library papers, plus the active project details.' : 'With no papers selected, analysis uses the active project’s available literature.'} Abstracts and extracted text are included when available.</small>
       </div>}
-      <label>Topic, question, or extra context<textarea value={prompt} onChange={(event) => { setPrompt(event.target.value); setResult(null); setSavedGap(false); }} maxLength={4000} rows={3} placeholder="Add a research topic or a specific question. For a saved paper, this is optional." /></label>
+      <label className="workbench-prompt-label">Topic, question, or extra context<textarea ref={promptRef} value={prompt} onChange={(event) => updatePrompt(event.target.value, event.currentTarget.selectionStart)} onKeyDown={(event) => { if (event.key === 'Escape' && mentionOpen) { setMentionOpen(false); setMentionStart(null); } }} maxLength={4000} rows={3} placeholder="Type @ to attach a saved paper, or add a topic or question." /></label>
+      {mentionOpen && <div className="workbench-mention-menu" role="listbox" aria-label="Saved papers to mention">
+        <div className="workbench-mention-heading"><strong>{mentionQuery.trim() ? 'Matching saved papers' : 'Your saved papers'}</strong><span>{mentionMatches.length} {mentionMatches.length === 1 ? 'paper' : 'papers'}</span></div>
+        {mentionMatches.length ? <div className="workbench-mention-options">{mentionMatches.map((paper) => {
+          const id = String(paper._id);
+          const attached = selectedPaperIds.includes(id);
+          return <button type="button" role="option" aria-selected={attached} className="workbench-mention-option" key={id} onMouseDown={(event) => event.preventDefault()} onClick={() => attachMentionedPaper(paper)}>
+            <span className="workbench-mention-at">@</span><span className="workbench-mention-copy"><strong>{paper.title}</strong><small>{paper.authors?.join(', ') || 'Authors unavailable'} · {paper.publicationYear || 'Year unavailable'} · {paper.venue || paper.source || 'Saved paper'}</small></span><span className="workbench-mention-state">{attached ? 'Attached' : 'Add'}</span>
+          </button>;
+        })}</div> : <p className="gap-library-empty">{libraryPapers.length ? 'No saved papers match that title.' : 'Your literature library is empty. Save papers to mention them here.'}</p>}
+      </div>}
+      {selectedPapers.length > 0 && <div className="workbench-attached-papers" aria-label="Attached saved papers"><span>Attached papers</span>{selectedPapers.map((paper) => <span className="workbench-attached-paper" key={paper._id}><Library size={12}/>{paper.title}<button type="button" aria-label={`Remove ${paper.title} attachment`} onClick={() => setSelectedPaperIds((current) => current.filter((id) => id !== paper._id))}><X size={12}/></button></span>)}</div>}
       <button className="button primary" onClick={() => void run()} disabled={busy || (!paperId && !projectId && !selectedPaperIds.length && !prompt.trim())}>{busy ? 'Working with Gemini…' : 'Run live analysis'} <Sparkles size={15}/></button></div>
     {error && <div className="alert" role="alert">{error}</div>}
     {result && <div className="ai-feature-result" aria-live="polite"><div className="ai-feature-title"><h3>{result.title}</h3><span>{result.confidence} confidence</span></div><p>{result.summary}</p>
