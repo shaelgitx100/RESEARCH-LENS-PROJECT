@@ -1507,3 +1507,6 @@
 .workbench-attached-paper > button { display: grid; flex: 0 0 auto; width: 20px; height: 20px; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--panel) 75%, transparent); color: var(--muted); }
 .workbench-attached-paper > button:hover { background: color-mix(in srgb, #f07878 18%, var(--panel)); color: #f19a97; }
 @media (prefers-reduced-motion: reduce) { .workbench-mention-option { transition: none; } }
+
+.results-size-filter { min-width: 125px; }
+.results-size-filter select { width: 100%; }

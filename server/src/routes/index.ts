@@ -18,7 +18,7 @@ import { isDatabaseConnected } from '../Config/db.js';
 import citationRoutes from './citationRoutes.js';
 import researchGapRoutes from './researchGapRoutes.js';
 import supportRoutes from './supportRoutes.js';
-import { searchProvider, type Provider } from '../Integrations/providers.js';
+import { searchAllProviders, searchProvider, type Provider } from '../Integrations/providers.js';
 import { enrichAndVerifyPdfAvailability, extractHtmlPdfUrls, isPublicHttpUrl } from '../Integrations/pdfAvailability.js';
 import { getOpenAlexTrends, searchRecentOpenAlex } from '../Integrations/openAlex.js';
 import { searchRecentCrossref } from '../Integrations/crossref.js';
@@ -1070,12 +1070,15 @@ function abstractFromIndex(index: Record<string, number[]> | null | undefined): 
 router.get('/papers/search', wrap(async (req, res) => {
   const parsed = searchPapersQuery.parse(req.query);
   if (![parsed.q, parsed.title, parsed.keywords, parsed.author].some((v) => v?.trim())) return res.status(400).json({ error: 'Enter a topic, title, keywords or an author.' });
-  const result = await searchProvider(parsed.provider as Provider, {
+  const searchParams = {
     ...parsed,
     q: [parsed.q, parsed.title].filter(Boolean).join(' '),
     openAccess: parsed.openAccess === 'true',
     topPublished: parsed.topPublished === 'true',
-  });
+  };
+  const result = parsed.provider === 'all'
+    ? await searchAllProviders(searchParams)
+    : await searchProvider(parsed.provider as Provider, searchParams);
   const verifiedResults = await enrichAndVerifyPdfAvailability(result.results);
   return res.json({ provider: parsed.provider, ...result, results: verifiedResults });
 }));

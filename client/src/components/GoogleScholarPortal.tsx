@@ -89,7 +89,7 @@ export default function GoogleScholarPortal({
   const [expandedAbstract, setExpandedAbstract] = useState<string | null>(null);
   const [savedKeys, setSavedKeys] = useState<Record<string, 'saving' | 'saved'>>({});
 
-  const perPage = 10;
+  const perPage = 50;
   const totalPages = Math.ceil(totalResults / perPage);
 
   /** Build the Scholar URL for fallback link. */

@@ -54,6 +54,8 @@ const paperSchema = new Schema({
   ownerId: { type: Schema.Types.ObjectId, index: true }, notes: String,
   read: { type: Boolean, default: false }, fileName: String, extractedText: String,
   pdfData: { type: Buffer, select: false }, hasPdf: { type: Boolean, default: false }, pageCount: Number,
+  blobUrl: String, blobPathname: String, fileSize: Number,
+  processingStatus: { type: String, enum: ['uploading', 'processing', 'completed', 'failed'], default: 'completed' },
 }, { timestamps: true });
 paperSchema.index({ citationCount: -1, publicationYear: -1 });
 

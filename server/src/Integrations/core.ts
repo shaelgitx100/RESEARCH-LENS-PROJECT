@@ -45,6 +45,6 @@ export async function searchCore(p: SearchParams): Promise<SearchResult> {
   });
   return {
     results, total: data.totalHits ?? data.total ?? results.length, page: p.page, provider: 'core',
-    notes: ['CORE search results come from its open-access research index. Full text is linked only when CORE supplies a repository URL.'],
+    notes: ['CORE search results come from its open-access research index. This integration caps CORE batches at 25 records per request; use Generate More to continue paging. Full text is linked only when CORE supplies a repository URL.'],
   };
 }

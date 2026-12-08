@@ -1,5 +1,6 @@
 import { Analysis, Paper } from '../../model/index.js';
 import { AppError } from '../../Utils/AppError.js';
+import { fetchPdfBufferFromPaper } from '../../Services/blobPdfService.js';
 import { DEFAULT_ANALYSIS_PREFERENCES, type AnalysisPreferences } from '../Types/paper.types.js';
 import { runPaperAnalysis } from './aiOrchestrator.service.js';
 import { analyzeVisualElements } from './visualIntelligence.service.js';
@@ -66,14 +67,15 @@ export async function analyzeSavedPaperVisuals(
   analysisId?: string,
 ) {
   const paper = await Paper.findOne({ _id: paperId, ownerId, workspaceId })
-    .select('title abstract extractedText +pdfData')
+    .select('title abstract extractedText +pdfData blobUrl hasPdf')
     .lean().exec() as any;
   if (!paper) throw new AppError(404, 'Paper not found.');
 
+  const pdfBuffer = await fetchPdfBufferFromPaper(paper).catch(() => null);
   const sourceText = (paper.extractedText || paper.abstract || '').trim().slice(0, 60_000);
   const visualFallback = {
     hasVisualElements: false,
-    summary: paper.pdfData
+    summary: pdfBuffer
       ? 'Visual extraction timed out; text-based paper analysis completed.'
       : 'No uploaded PDF binary is attached to this record; text-based paper analysis completed.',
     totalFigures: 0,
@@ -82,15 +84,15 @@ export async function analyzeSavedPaperVisuals(
     tables: [],
     integratedFindings: [],
     limitations: [
-      paper.pdfData
+      pdfBuffer
         ? 'Visual figure extraction exceeded the serverless time budget.'
         : 'Upload a PDF to enable visual figure and table extraction.',
     ],
   };
 
-  const visualAnalysis = paper.pdfData
+  const visualAnalysis = pdfBuffer
     ? await Promise.race([
-        analyzeVisualElements(paper.pdfData, paper.title, sourceText),
+        analyzeVisualElements(pdfBuffer, paper.title, sourceText),
         new Promise<Awaited<ReturnType<typeof analyzeVisualElements>>>((resolve) =>
           setTimeout(() => resolve(visualFallback), process.env.VERCEL ? 45_000 : 60_000),
         ),
