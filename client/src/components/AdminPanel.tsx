@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeft, MessageSquare, RefreshCw, Sparkles, Terminal, TrendingUp } from 'lucide-react';
 import AdminSupportSection from './AdminSupportSection';
+import AdminReviewsSection from './AdminReviewsSection';
 import {
   Area,
   AreaChart,
@@ -210,7 +211,7 @@ export default function AdminPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [morphKey, setMorphKey] = useState(0);
-  const [tab, setTab] = useState<'telemetry' | 'support'>('telemetry');
+  const [tab, setTab] = useState<'telemetry' | 'support' | 'reviews'>('telemetry');
   const [unreadSupport, setUnreadSupport] = useState(0);
 
   const loadSupportStats = async () => {
@@ -323,6 +324,13 @@ export default function AdminPanel({
               </span>
             )}
           </button>
+          <button
+            type="button"
+            className={`button ${tab === 'reviews' ? 'primary' : 'secondary'}`}
+            onClick={() => setTab('reviews')}
+          >
+            <MessageSquare size={14} /> Reviews
+          </button>
           {tab === 'telemetry' && (
             <>
               <button type="button" className="button secondary" onClick={() => setMorphKey((k) => k + 1)}>
@@ -341,6 +349,8 @@ export default function AdminPanel({
 
       {tab === 'support' ? (
         <AdminSupportSection headers={headers} onUnreadCountChange={setUnreadSupport} />
+      ) : tab === 'reviews' ? (
+        <AdminReviewsSection headers={headers} />
       ) : (
         <>
 

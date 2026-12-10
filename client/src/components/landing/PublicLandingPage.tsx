@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
@@ -15,6 +15,7 @@ import ResponsibleAISection from './ResponsibleAISection';
 import TechnologyArchitecture from './TechnologyArchitecture';
 import WorkflowSection from './WorkflowSection';
 import ProductShowcase from './ProductShowcase';
+import ReviewDashboard from './ReviewDashboard';
 import './landing.css';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -29,6 +30,8 @@ interface PublicLandingPageProps {
 export default function PublicLandingPage({ onSignIn, onGetStarted, onPrivacyPolicy, onTermsOfService }: PublicLandingPageProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
+  const lenisRef = useRef<Lenis | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -51,6 +54,7 @@ export default function PublicLandingPage({ onSignIn, onGetStarted, onPrivacyPol
       smoothWheel: true,
       touchMultiplier: 1.4,
     });
+    lenisRef.current = lenis;
 
     lenis.on('scroll', ScrollTrigger.update);
 
@@ -235,8 +239,14 @@ export default function PublicLandingPage({ onSignIn, onGetStarted, onPrivacyPol
       mm.revert();
       gsap.ticker.remove(onTick);
       lenis.destroy();
+      lenisRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (reviewOpen) lenisRef.current?.stop();
+    else lenisRef.current?.start();
+  }, [reviewOpen]);
 
   return (
     <div ref={rootRef} className="rl-landing">
@@ -245,7 +255,7 @@ export default function PublicLandingPage({ onSignIn, onGetStarted, onPrivacyPol
       </div>
       <Navbar onSignIn={onSignIn} onGetStarted={onGetStarted} />
       <main>
-        <HeroSection onStartResearching={onGetStarted} />
+        <HeroSection onStartResearching={onGetStarted} onRateProject={() => setReviewOpen(true)} />
         <ResearchChallenges />
         <PlatformOverview />
         <ResearchTrends />
@@ -258,6 +268,7 @@ export default function PublicLandingPage({ onSignIn, onGetStarted, onPrivacyPol
         <FinalCTA onGetStarted={onGetStarted} />
       </main>
       <Footer onSignIn={onSignIn} onCreateAccount={onGetStarted} onPrivacyPolicy={onPrivacyPolicy} onTermsOfService={onTermsOfService} />
+      <ReviewDashboard open={reviewOpen} onClose={() => setReviewOpen(false)} />
     </div>
   );
 }

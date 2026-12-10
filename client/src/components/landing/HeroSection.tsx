@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { motion, useReducedMotion } from 'motion/react';
-import { ArrowRight, BarChart2, GitBranch, Layers, Lightbulb, Sparkles } from 'lucide-react';
+import { ArrowRight, BarChart2, GitBranch, Layers, Lightbulb, Sparkles, Star } from 'lucide-react';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -10,9 +10,10 @@ const EASE_OUT_EXPO = [0.22, 1, 0.36, 1] as const;
 
 interface HeroSectionProps {
   onStartResearching: () => void;
+  onRateProject: () => void;
 }
 
-export default function HeroSection({ onStartResearching }: HeroSectionProps) {
+export default function HeroSection({ onStartResearching, onRateProject }: HeroSectionProps) {
   const heroRef = useRef<HTMLElement>(null);
   const reducedMotion = useReducedMotion();
 
@@ -168,6 +169,16 @@ export default function HeroSection({ onStartResearching }: HeroSectionProps) {
             >
               Explore the Platform
             </motion.a>
+            <motion.button
+              type="button"
+              className="rl-btn rl-btn-rate"
+              onClick={onRateProject}
+              whileHover={reducedMotion ? undefined : { scale: 1.025, y: -2 }}
+              whileTap={reducedMotion ? undefined : { scale: 0.975 }}
+              transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+            >
+              <Star size={15} fill="currentColor"/> Rate My Project
+            </motion.button>
           </motion.div>
 
           <motion.div
