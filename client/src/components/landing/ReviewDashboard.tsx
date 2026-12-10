@@ -94,7 +94,19 @@ export default function ReviewDashboard({ open, onClose }: { open: boolean; onCl
   const reactionMessage = displayRating ? ratingCopy[displayRating - 1].message : 'Your feedback helps us make research work better.';
 
   return createPortal(<div className="rl-review-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <section ref={dialogRef} className="rl-review-dialog" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="rl-review-title" aria-describedby="rl-review-description" tabIndex={-1}>
+    <section ref={dialogRef} className="rl-review-dialog" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="rl-review-title" aria-describedby="rl-review-description" tabIndex={-1} onPointerMove={(event) => {
+      const bounds = event.currentTarget.getBoundingClientRect();
+      event.currentTarget.style.setProperty('--rl-pointer-x', `${((event.clientX - bounds.left) / bounds.width) * 100}%`);
+      event.currentTarget.style.setProperty('--rl-pointer-y', `${((event.clientY - bounds.top) / bounds.height) * 100}%`);
+    }}>
+      <svg className="rl-review-svg-defs" aria-hidden="true"><defs>
+        <linearGradient id="rl-review-star-fill-1" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#f1f5f9"/><stop offset="1" stopColor="#94a3b8"/></linearGradient>
+        <linearGradient id="rl-review-star-fill-2" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#ffe4e6"/><stop offset="1" stopColor="#fb7185"/></linearGradient>
+        <linearGradient id="rl-review-star-fill-3" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#ede9fe"/><stop offset="1" stopColor="#a78bfa"/></linearGradient>
+        <linearGradient id="rl-review-star-fill-4" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#c7d2fe"/><stop offset="1" stopColor="#6366f1"/></linearGradient>
+        <linearGradient id="rl-review-star-fill-5" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#cffafe"/><stop offset="1" stopColor="#06b6d4"/></linearGradient>
+        <linearGradient id="rl-review-star-fill-6" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fef3c7"/><stop offset="1" stopColor="#f59e0b"/></linearGradient>
+      </defs></svg>
       <button ref={closeButtonRef} type="button" className="rl-review-close" onClick={onClose} aria-label="Close rating dashboard"><X size={18}/></button>
       <header className="rl-review-header"><span className="rl-review-kicker"><Sparkles size={14}/> COMMUNITY FEEDBACK</span><h2 id="rl-review-title">Your voice shapes <em>ResearchLens.</em></h2><p id="rl-review-description">Share an honest rating and help us build a more useful research workspace.</p></header>
 
@@ -112,7 +124,7 @@ export default function ReviewDashboard({ open, onClose }: { open: boolean; onCl
               {Array.from({ length: 6 }, (_, index) => {
                 const value = index + 1;
                 const active = value <= displayRating;
-                return <button ref={(node) => { starRefs.current[index] = node; }} type="button" key={value} className={'rl-review-star'+(active ? ' is-active' : '')+(rating === value ? ' is-selected' : '')} aria-label={`${value} out of 6 stars`} aria-pressed={rating === value} onMouseEnter={() => setHoveredRating(value)} onFocus={() => setHoveredRating(value)} onBlur={() => setHoveredRating(0)} onClick={() => { setRating(value); setHoveredRating(0); setError(''); }}><Star size={34} strokeWidth={1.8} fill={active ? 'currentColor' : 'transparent'}/></button>;
+                return <button ref={(node) => { starRefs.current[index] = node; }} type="button" key={value} className={'rl-review-star'+(active ? ' is-active' : '')+(rating === value ? ' is-selected' : '')} aria-label={`${value} out of 6 stars`} aria-pressed={rating === value} onMouseEnter={() => setHoveredRating(value)} onFocus={() => setHoveredRating(value)} onBlur={() => setHoveredRating(0)} onClick={() => { setRating(value); setHoveredRating(0); setError(''); }}><Star size={34} strokeWidth={1.8} fill={active ? `url(#rl-review-star-fill-${value})` : 'transparent'}/></button>;
               })}
             </div>
           </div>
