@@ -1231,19 +1231,15 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
     let totalPages = 1;
     let info: Record<string, unknown> = {};
     let metadataText = '{}';
-    let extractedPages = 1;
 
     try {
       parser = await createPdfParser(req.file.buffer);
+      const parsed = await parser.getText();
       const pdfInfo = await parser.getInfo();
       info = (pdfInfo as unknown as { info?: Record<string, unknown>; metadata?: unknown }).info || {};
       metadataText = JSON.stringify({ info, metadata: (pdfInfo as unknown as { metadata?: unknown }).metadata });
-      totalPages = Math.max(1, Number((pdfInfo as unknown as { total?: number }).total) || 1);
-      // Vercel's synchronous request budget is limited. Extract a generous,
-      // research-paper-sized prefix there instead of parsing arbitrarily long PDFs.
-      extractedPages = process.env.VERCEL ? Math.min(totalPages, 30) : totalPages;
-      const parsed = await parser.getText({ first: extractedPages });
       rawText = parsed.text.trim().slice(0, 500000);
+      totalPages = parsed.total || 1;
     } catch (parseError) {
       console.warn('PDFParse failed on upload; falling back to Gemini PDF extraction.', parseError);
     }
@@ -1251,9 +1247,7 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
     let extractedText = rawText;
     let ocrApplied = false;
     if (extractedText.length < 80) {
-      const ocrText = await extractScannedPdfTextWithGemini(req.file.buffer, process.env.VERCEL
-        ? { maxPages: 2, timeoutMs: 22_000, primaryModelOnly: true }
-        : {});
+      const ocrText = await extractScannedPdfTextWithGemini(req.file.buffer);
       if (ocrText.length >= 80) {
         extractedText = ocrText;
         ocrApplied = true;
@@ -1281,7 +1275,7 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
       ...(projectId ? { projectId } : {}), workspaceId: req.workspaceId, ownerId: req.userId,
     });
     enqueuePaperEnrichment(String(req.userId), String(paper._id));
-    return res.status(201).json({ paper, characters: extractedText.length, pages: totalPages, extractedPages, extractionPartial: extractedPages < totalPages, ocrApplied });
+    return res.status(201).json({ paper, characters: extractedText.length, pages: totalPages, ocrApplied });
   } finally {
     if (parser) await parser.destroy().catch(() => {});
   }

@@ -1,5 +1,4 @@
 import { getGeminiClient } from '../../Config/gemini.js';
-import { env } from '../../Config/env.js';
 import { createPdfParser } from '../../Utils/pdfParser.js';
 import { generateWithGeminiFallback } from '../Clients/geminiRequest.js';
 import { RESEARCH_ASSISTANT_SYSTEM_PROMPT } from '../Prompts/system.prompt.js';
@@ -49,10 +48,7 @@ function emptyVisualAnalysis(reason: string): VisualAnalysisResult {
  * Perform Gemini multimodal OCR on scanned PDFs that lack a selectable text layer.
  * Uses rendered page PNGs (or direct PDF inlineData fallback) so scanned papers can be analyzed.
  */
-export async function extractScannedPdfTextWithGemini(
-  pdfBuffer: Buffer,
-  options: { maxPages?: number; timeoutMs?: number; primaryModelOnly?: boolean } = {},
-): Promise<string> {
+export async function extractScannedPdfTextWithGemini(pdfBuffer: Buffer): Promise<string> {
   if (!pdfBuffer || pdfBuffer.length === 0) return '';
   try {
     const parts: Array<Record<string, unknown>> = [
@@ -67,9 +63,9 @@ export async function extractScannedPdfTextWithGemini(
       parser = await createPdfParser(pdfBuffer);
       const info = await parser.getInfo();
       const total = Math.max(1, Number((info as { total?: number }).total ?? 1));
-      const maxPages = options.maxPages ?? (process.env.VERCEL ? 5 : 8);
+      const maxPages = process.env.VERCEL ? 5 : 8;
       const pages = Array.from({ length: Math.min(total, maxPages) }, (_, i) => i + 1);
-      const shots = await parser.getScreenshot({ partial: pages, desiredWidth: options.maxPages ? 850 : 1000, imageDataUrl: true });
+      const shots = await parser.getScreenshot({ partial: pages, desiredWidth: 1000, imageDataUrl: true });
       for (const shot of shots.pages) {
         if (!shot.dataUrl) continue;
         const { mimeType, base64 } = parseDataUrl(shot.dataUrl);
@@ -88,17 +84,15 @@ export async function extractScannedPdfTextWithGemini(
       parts.push({ inlineData: { mimeType: 'application/pdf', data: pdfBuffer.toString('base64') } });
     }
 
-    const { result: response } = await generateWithGeminiFallback(
-      (selectedModel) => getGeminiClient().models.generateContent({
+    const { result: response } = await generateWithGeminiFallback((selectedModel) =>
+      getGeminiClient().models.generateContent({
         model: selectedModel,
         contents: parts as any,
         config: {
           temperature: 0.1,
           maxOutputTokens: 8192,
-          ...(options.timeoutMs ? { abortSignal: AbortSignal.timeout(options.timeoutMs) } : {}),
         },
       }),
-      options.primaryModelOnly ? { retryAttempts: 1, modelPriority: env.geminiModels.slice(0, 1) } : undefined,
     );
 
     return (response.text || '').trim().slice(0, 500000);
