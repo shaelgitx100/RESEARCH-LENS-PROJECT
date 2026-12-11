@@ -21,6 +21,7 @@ export default function ReviewDashboard({ open, onClose }: { open: boolean; onCl
   const [reviewText, setReviewText] = useState('');
   const [rating, setRating] = useState(0);
   const [hoveredRating, setHoveredRating] = useState(0);
+  const [partyBurst, setPartyBurst] = useState(0);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -28,7 +29,23 @@ export default function ReviewDashboard({ open, onClose }: { open: boolean; onCl
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const starRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const partyTimerRef = useRef<number | null>(null);
   const displayRating = hoveredRating || rating;
+
+  useEffect(() => () => {
+    if (partyTimerRef.current !== null) window.clearTimeout(partyTimerRef.current);
+  }, []);
+
+  const selectRating = (value: number) => {
+    setRating(value);
+    setHoveredRating(0);
+    setError('');
+    if (value === 6) {
+      if (partyTimerRef.current !== null) window.clearTimeout(partyTimerRef.current);
+      setPartyBurst((current) => current + 1);
+      partyTimerRef.current = window.setTimeout(() => setPartyBurst(0), 1900);
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -113,18 +130,19 @@ export default function ReviewDashboard({ open, onClose }: { open: boolean; onCl
       <div className="rl-review-grid">
         <div className="rl-review-compose">
           <div className="rl-review-rating-card">
+            {partyBurst > 0 && <div key={partyBurst} className="rl-review-party-burst" aria-hidden="true">{Array.from({ length: 32 }, (_, index) => <i className="rl-review-party-fleck" key={index}/>)}</div>}
             <div className="rl-review-reaction" key={emoji} aria-hidden="true">{emoji}</div>
             <div className="rl-review-rating-label"><strong>{rating ? `${rating} / 6 — ${reactionTitle}` : reactionTitle}</strong><span>{reactionMessage}</span></div>
             <div className="rl-review-stars" role="group" aria-label="Rate ResearchLens from one to six stars" onMouseLeave={() => setHoveredRating(0)} onKeyDown={(event) => {
               if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
               event.preventDefault();
               const next = Math.max(1, Math.min(6, (rating || 0) + (event.key === 'ArrowRight' ? 1 : -1)));
-              setRating(next); setHoveredRating(0); starRefs.current[next - 1]?.focus();
+              selectRating(next); starRefs.current[next - 1]?.focus();
             }}>
               {Array.from({ length: 6 }, (_, index) => {
                 const value = index + 1;
                 const active = value <= displayRating;
-                return <button ref={(node) => { starRefs.current[index] = node; }} type="button" key={value} className={'rl-review-star'+(active ? ' is-active' : '')+(rating === value ? ' is-selected' : '')} aria-label={`${value} out of 6 stars`} aria-pressed={rating === value} onMouseEnter={() => setHoveredRating(value)} onFocus={() => setHoveredRating(value)} onBlur={() => setHoveredRating(0)} onClick={() => { setRating(value); setHoveredRating(0); setError(''); }}><Star size={34} strokeWidth={1.8} fill={active ? `url(#rl-review-star-fill-${value})` : 'transparent'}/></button>;
+                return <button ref={(node) => { starRefs.current[index] = node; }} type="button" key={value} className={'rl-review-star'+(active ? ' is-active' : '')+(rating === value ? ' is-selected' : '')} aria-label={`${value} out of 6 stars`} aria-pressed={rating === value} onMouseEnter={() => setHoveredRating(value)} onFocus={() => setHoveredRating(value)} onBlur={() => setHoveredRating(0)} onClick={() => selectRating(value)}><Star size={34} strokeWidth={1.8} fill={active ? `url(#rl-review-star-fill-${value})` : 'transparent'}/></button>;
               })}
             </div>
           </div>

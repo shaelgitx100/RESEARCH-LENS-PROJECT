@@ -19,9 +19,9 @@ const audiences = [
 
 export default function AudienceSection() {
   return (
-    <section className="rl-section rl-section-alt">
-      <div className="rl-container rl-reveal">
-        <div className="rl-section-head">
+    <section className="rl-section rl-section-alt rl-audience-section">
+      <div className="rl-container rl-reveal rl-audience-content">
+        <div className="rl-section-head rl-audience-heading">
           <div className="rl-eyebrow">
             <span className="rl-eyebrow-dot" aria-hidden="true" />
             BUILT FOR RESEARCHERS
@@ -31,7 +31,7 @@ export default function AudienceSection() {
 
         <div className="rl-grid-4">
           {audiences.map((item) => (
-            <article className="rl-card" key={item.role}>
+            <article className="rl-card rl-audience-card" key={item.role}>
               <span className="rl-num">{item.role}</span>
               <p className="rl-lead" style={{ fontSize: '0.95rem', color: 'var(--rl-text)' }}>
                 {item.description}
