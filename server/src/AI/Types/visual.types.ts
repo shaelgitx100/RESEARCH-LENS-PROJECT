@@ -7,6 +7,7 @@ export const figureTypeValues = [
   'pie_chart',
   'scatter_plot',
   'histogram',
+  'box_plot',
   'roc_curve',
   'precision_recall_curve',
   'confusion_matrix',
@@ -37,6 +38,7 @@ export const chartTypeValues = [
   'pie',
   'heatmap',
   'confusion_matrix',
+  'box_plot',
   'roc',
   'none',
 ] as const;
@@ -51,6 +53,8 @@ export const visualFigureSchema = z.object({
   imageRef: z.string().min(1).max(120),
   relatedSection: z.enum(relatedSectionValues),
   verificationStatus: z.enum(['verified_from_source', 'partially_readable', 'interpretation_only']),
+  evidenceSource: z.enum(['native_pdf_visual', 'page_render', 'embedded_image', 'caption', 'surrounding_text']),
+  researcherNotes: z.string().max(5000).optional(),
   interpretation: z.object({
     explanation: z.string().min(1).max(2500),
     variablesAndMetrics: z.array(z.string().min(1).max(300)).max(20),
@@ -75,6 +79,8 @@ export const visualFigureSchema = z.object({
       values: z.array(z.object({
         series: z.string().max(120),
         value: z.number(),
+        source: z.enum(['visible_label', 'figure_caption', 'surrounding_text', 'visual_estimate']),
+        estimated: z.boolean(),
       })).max(15),
     })).max(60).optional(),
   }),
@@ -123,6 +129,8 @@ export type VisualTable = z.infer<typeof visualTableSchema>;
 export type VisualAnalysisResult = Omit<z.infer<typeof visualAnalysisSchema>, 'figures'> & {
   totalFigures: number;
   totalTables: number;
+  totalCharts: number;
+  totalDiagrams: number;
   figures: VisualFigure[];
   aiModel?: string;
 };
@@ -146,6 +154,8 @@ export const visualAnalysisResponseSchema: Schema = {
           imageRef: { type: Type.STRING },
           relatedSection: { type: Type.STRING, enum: [...relatedSectionValues] },
           verificationStatus: { type: Type.STRING, enum: ['verified_from_source', 'partially_readable', 'interpretation_only'] },
+          evidenceSource: { type: Type.STRING, enum: ['native_pdf_visual', 'page_render', 'embedded_image', 'caption', 'surrounding_text'] },
+          researcherNotes: { type: Type.STRING },
           interpretation: {
             type: Type.OBJECT,
             properties: {
@@ -194,8 +204,10 @@ export const visualAnalysisResponseSchema: Schema = {
                         properties: {
                           series: { type: Type.STRING },
                           value: { type: Type.NUMBER },
+                          source: { type: Type.STRING, enum: ['visible_label', 'figure_caption', 'surrounding_text', 'visual_estimate'] },
+                          estimated: { type: Type.BOOLEAN },
                         },
-                        required: ['series', 'value'],
+                        required: ['series', 'value', 'source', 'estimated'],
                       },
                     },
                   },
@@ -216,6 +228,7 @@ export const visualAnalysisResponseSchema: Schema = {
           'imageRef',
           'relatedSection',
           'verificationStatus',
+          'evidenceSource',
           'interpretation',
           'extractedData',
         ],

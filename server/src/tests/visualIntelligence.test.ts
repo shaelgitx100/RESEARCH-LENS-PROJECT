@@ -28,6 +28,7 @@ describe('Visual Intelligence Module', () => {
           imageRef: 'img-p4-1',
           relatedSection: 'Performance Evaluation',
           verificationStatus: 'verified_from_source',
+          evidenceSource: 'native_pdf_visual',
           interpretation: {
             explanation: 'Compares F1 scores across three transformer baselines.',
             variablesAndMetrics: ['Model', 'F1 Score (%)'],
@@ -48,8 +49,8 @@ describe('Visual Intelligence Module', () => {
             unit: '%',
             seriesNames: ['F1'],
             dataPoints: [
-              { label: 'BERT', values: [{ series: 'F1', value: 84.2 }] },
-              { label: 'Proposed', values: [{ series: 'F1', value: 87.4 }] },
+              { label: 'BERT', values: [{ series: 'F1', value: 84.2, source: 'visible_label', estimated: false }] },
+              { label: 'Proposed', values: [{ series: 'F1', value: 87.4, source: 'surrounding_text', estimated: false }] },
             ],
           },
         },
@@ -87,5 +88,22 @@ describe('Visual Intelligence Module', () => {
     expect(parsed.figures).toHaveLength(1);
     expect(parsed.tables).toHaveLength(1);
     expect(parsed.figures[0].extractedData.available).toBe(true);
+    expect(parsed.figures[0].evidenceSource).toBe('native_pdf_visual');
+    expect(parsed.figures[0].extractedData.dataPoints?.[1].values[0].source).toBe('surrounding_text');
+  });
+
+  it('keeps a recognized box plot classified when values are not reliably readable', () => {
+    const figure = {
+      figureId: 'fig-box', figureNumber: 'Figure 2', title: 'Score distributions', figureType: 'box_plot',
+      caption: 'Distribution by cohort', sourcePage: 6, imageRef: 'page-6', relatedSection: 'Results and Findings',
+      verificationStatus: 'partially_readable', evidenceSource: 'page_render',
+      interpretation: {
+        explanation: 'The plot compares the distributions.', variablesAndMetrics: ['Score'], trendsAndPatterns: ['Cohort B median is higher'],
+        comparisonsAndRelationships: [], significantObservations: [], researchImplications: 'Possible cohort difference.',
+        associatedMethodology: 'Cohort comparison.', confidence: 'medium', limitations: 'Exact quartiles are unreadable.',
+      },
+      extractedData: { available: false, extractionMethod: 'Exact values are not reliably readable.', chartType: 'box_plot' },
+    };
+    expect(visualAnalysisSchema.shape.figures.element.parse(figure).extractedData.chartType).toBe('box_plot');
   });
 });

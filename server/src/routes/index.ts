@@ -34,6 +34,7 @@ import aiRoutes, { userAiLimit } from '../AI/Routes/ai.routes.js';
 import { compareSavedPapers } from '../AI/Services/comparisonAnalysis.service.js';
 import { generateFeatureResult } from '../AI/Services/featureGeneration.service.js';
 import { extractScannedPdfTextWithGemini, renderPdfPageImage } from '../AI/Services/visualIntelligence.service.js';
+import { fetchPdfBufferFromPaper } from '../Services/blobPdfService.js';
 import { sendPasswordResetCode } from '../Services/emailService.js';
 import { createWorkspace, deleteResearchProject, deleteWorkspace, renameWorkspace, resolveWorkspace } from '../Services/workspaceService.js';
 import { initialLiteratureReviewSections, isValidEditorDocument, sourceContainsEvidenceQuote } from '../Services/literatureReviewWorkspaceService.js';
@@ -1437,7 +1438,7 @@ router.get('/analysis/history', requireDatabase, authenticate, wrap(async (req, 
     .sort({ createdAt: -1 }).limit(100).lean();
   const paperIds = [...new Set(items.map((item) => String(item.paperId)))];
   const papers: any[] = paperIds.length ? await Paper.find({ _id: { $in: paperIds }, ownerId: req.userId, workspaceId: req.workspaceId })
-    .select('title authors publicationYear venue source fileName publicationUrl').lean() : [];
+    .select('title authors publicationYear venue source fileName hasPdf publicationUrl').lean() : [];
   const paperById = new Map(papers.map((paper) => [String(paper._id), paper]));
   return res.json({ items: items.map((item) => ({ ...item, paper: paperById.get(String(item.paperId)) || null })) });
 }));
@@ -1450,7 +1451,8 @@ router.get('/papers/:id/analysis', requireDatabase, authenticate, wrap(async (re
   res.json({ items: await Analysis.find({ paperId: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId }).sort({ createdAt: -1 }).limit(20) })));
 router.get('/papers/:id/visual-analysis', requireDatabase, authenticate, wrap(async (req, res) => {
   if (!/^[a-f\d]{24}$/i.test(req.params.id)) return res.status(400).json({ error: 'Invalid paper identifier.' });
-  const latest = await Analysis.findOne({ paperId: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId })
+  const requestedAnalysisId = typeof req.query.analysisId === 'string' && /^[a-f\d]{24}$/i.test(req.query.analysisId) ? req.query.analysisId : undefined;
+  const latest = await Analysis.findOne({ paperId: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId, ...(requestedAnalysisId ? { _id: requestedAnalysisId } : {}) })
     .sort({ createdAt: -1 })
     .select('visualAnalysis deepAnalysis.visualAnalysis createdAt aiModel')
     .lean() as any;
@@ -1464,11 +1466,11 @@ router.get('/papers/:id/pages/:page', requireDatabase, authenticate, wrap(async 
     return res.status(400).json({ error: 'Invalid page number.' });
   }
   const paper = await Paper.findOne({ _id: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId })
-    .select('+pdfData pageCount')
+    .select('+pdfData blobUrl pageCount')
     .lean() as any;
   if (!paper) return res.status(404).json({ error: 'Paper not found.' });
-  if (!paper.pdfData) return res.status(404).json({ error: 'Original PDF binary is not stored for this paper.' });
-  const buf = Buffer.isBuffer(paper.pdfData) ? paper.pdfData : Buffer.from(paper.pdfData.buffer || paper.pdfData);
+  const buf = await fetchPdfBufferFromPaper(paper).catch(() => null);
+  if (!buf) return res.status(404).json({ error: 'Original PDF binary is not stored for this paper.' });
   const dataUrl = await renderPdfPageImage(buf, pageNumber);
   if (!dataUrl) return res.status(404).json({ error: 'Requested PDF page was not found.' });
   return res.json({ page: pageNumber, totalPages: paper.pageCount ?? null, dataUrl });

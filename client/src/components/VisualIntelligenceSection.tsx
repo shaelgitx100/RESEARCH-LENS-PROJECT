@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   Check,
@@ -11,7 +11,9 @@ import {
   FileImage,
   GitBranch,
   Layers,
+  MessageCircle,
   Maximize2,
+  Save,
   Table as TableIcon,
   X,
 } from 'lucide-react';
@@ -44,6 +46,8 @@ export interface VisualFigureData {
   imageRef: string;
   relatedSection: string;
   verificationStatus: 'verified_from_source' | 'partially_readable' | 'interpretation_only';
+  evidenceSource: 'native_pdf_visual' | 'page_render' | 'embedded_image' | 'caption' | 'surrounding_text';
+  researcherNotes?: string;
   imageDataUrl?: string;
   pageImageDataUrl?: string;
   interpretation: {
@@ -67,7 +71,7 @@ export interface VisualFigureData {
     seriesNames?: string[];
     dataPoints?: Array<{
       label: string;
-      values: Array<{ series: string; value: number }>;
+      values: Array<{ series: string; value: number; source: 'visible_label' | 'figure_caption' | 'surrounding_text' | 'visual_estimate'; estimated: boolean }>;
     }>;
   };
 }
@@ -91,10 +95,17 @@ export interface VisualTableData {
 }
 
 export interface VisualAnalysisData {
+  status?: 'processing' | 'complete' | 'failed';
+  stage?: string;
+  completedStages?: string[];
+  sourceFingerprint?: string;
+  promptVersion?: string;
   hasVisualElements: boolean;
   summary: string;
   totalFigures: number;
   totalTables: number;
+  totalCharts?: number;
+  totalDiagrams?: number;
   figures: VisualFigureData[];
   tables: VisualTableData[];
   integratedFindings: Array<{ visualRef: string; section: string; insight: string }>;
@@ -102,6 +113,7 @@ export interface VisualAnalysisData {
 }
 
 type VisualTab = 'gallery' | 'charts' | 'tables' | 'diagrams' | 'context';
+type FigureCategory = 'all' | 'performance' | 'statistical' | 'methodology' | 'architecture' | 'comparative' | 'scientific' | 'unclassified';
 
 const CHART_COLORS = ['#34d399', '#60a5fa', '#fbbf24', '#f472b6', '#a78bfa', '#fb7185'];
 const DIAGRAM_TYPES = new Set([
@@ -111,8 +123,32 @@ const DIAGRAM_TYPES = new Set([
   'mathematical_illustration',
 ]);
 
-function formatFigureType(type: string): string {
+function formatFigureType(type?: string | null): string {
+  if (!type) return 'Not recorded';
   return type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function categoryForFigure(figure: VisualFigureData): Exclude<FigureCategory, 'all'> {
+  const type = figure.figureType;
+  if (['bar_chart', 'line_graph', 'roc_curve', 'precision_recall_curve', 'performance_comparison'].includes(type)) return 'performance';
+  if (['histogram', 'box_plot', 'scatter_plot', 'heatmap', 'confusion_matrix', 'statistical_plot'].includes(type)) return 'statistical';
+  if (type === 'research_workflow') return 'methodology';
+  if (['system_architecture', 'model_architecture'].includes(type)) return 'architecture';
+  if (type === 'pie_chart') return 'comparative';
+  if (['experimental_result', 'mathematical_illustration', 'other_scientific_figure'].includes(type)) return 'scientific';
+  return 'unclassified';
+}
+
+function relatedSectionAnchor(section: string): string {
+  const anchors: Record<string, string> = {
+    'Methodology Analysis': 'methodology',
+    'Results and Findings': 'findings',
+    'Performance Evaluation': 'resultsDetails',
+    'Contributions and Novelty': 'contributions',
+    'Limitations and Critical Evaluation': 'limitations',
+    'Research Gap Intelligence': 'candidateGaps',
+  };
+  return `analysis-section-${anchors[section] || 'findings'}`;
 }
 
 function buildRechartsRows(figure: VisualFigureData): { rows: Array<Record<string, string | number>>; series: string[] } {
@@ -215,26 +251,59 @@ function ReconstructedChart({ figure }: { figure: VisualFigureData }) {
 }
 
 export default function VisualIntelligenceSection({
-  visualAnalysis,
+  visualAnalysis: initialVisualAnalysis,
   paperId,
+  analysisId,
   headers,
 }: {
   visualAnalysis?: VisualAnalysisData;
   paperId?: string;
+  analysisId?: string;
   headers?: Record<string, string>;
 }) {
+  const [visualAnalysis, setVisualAnalysis] = useState(initialVisualAnalysis);
   const [activeTab, setActiveTab] = useState<VisualTab>('gallery');
+  const [category, setCategory] = useState<FigureCategory>('all');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string>('');
-  const [lightbox, setLightbox] = useState<{ title: string; subtitle: string; src: string } | null>(null);
+  const [lightbox, setLightbox] = useState<{ title: string; subtitle: string; src: string; figureIndex: number; zoom: number } | null>(null);
   const [loadingPage, setLoadingPage] = useState<number | null>(null);
+  const [askingFigure, setAskingFigure] = useState('');
+  const [savingNotesFor, setSavingNotesFor] = useState('');
+  const [figureActionError, setFigureActionError] = useState('');
+  const [followUpDrafts, setFollowUpDrafts] = useState<Record<string, string>>({});
+  const [followUpAnswers, setFollowUpAnswers] = useState<Record<string, string>>({});
+  const [notesDrafts, setNotesDrafts] = useState<Record<string, string>>({});
+  const [retryingVisual, setRetryingVisual] = useState(false);
+
+  useEffect(() => setVisualAnalysis(initialVisualAnalysis), [initialVisualAnalysis]);
+  useEffect(() => {
+    if (visualAnalysis?.status !== 'processing' || !paperId || !headers) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    const poll = async () => {
+      try {
+        const query = analysisId ? `?analysisId=${encodeURIComponent(analysisId)}` : '';
+        const response = await fetch(`/api/papers/${encodeURIComponent(paperId)}/visual-analysis${query}`, { headers });
+        if (response.ok) {
+          const payload = await response.json() as { visualAnalysis?: VisualAnalysisData };
+          if (!cancelled && payload.visualAnalysis) setVisualAnalysis(payload.visualAnalysis);
+          if (!cancelled && payload.visualAnalysis?.status !== 'processing') return;
+        }
+      } catch { /* Keep polling while this analysis is active. */ }
+      if (!cancelled) timer = window.setTimeout(() => void poll(), 2500);
+    };
+    timer = window.setTimeout(() => void poll(), 1500);
+    return () => { cancelled = true; if (timer !== undefined) window.clearTimeout(timer); };
+  }, [visualAnalysis?.status, paperId, analysisId, headers]);
 
   if (!visualAnalysis) return null;
 
-  const figures = visualAnalysis.figures || [];
+  const figures = [...(visualAnalysis.figures || [])].sort((a, b) => a.sourcePage - b.sourcePage || a.figureNumber.localeCompare(b.figureNumber, undefined, { numeric: true }));
   const tables = visualAnalysis.tables || [];
   const charts = figures.filter((f) => !DIAGRAM_TYPES.has(f.figureType));
   const diagrams = figures.filter((f) => DIAGRAM_TYPES.has(f.figureType));
+  const filteredFigures = category === 'all' ? figures : figures.filter((figure) => categoryForFigure(figure) === category);
 
   const toggleExpand = (id: string) =>
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -271,11 +340,14 @@ export default function VisualIntelligenceSection({
   };
 
   const inspectPdfPage = async (fig: VisualFigureData) => {
+    const figureIndex = figures.findIndex((item) => item.figureId === fig.figureId);
     if (fig.pageImageDataUrl) {
       setLightbox({
         title: `PDF Source Page ${fig.sourcePage}`,
         subtitle: `${fig.figureNumber} · ${fig.title}`,
         src: fig.pageImageDataUrl,
+        figureIndex,
+        zoom: 1,
       });
       return;
     }
@@ -290,6 +362,8 @@ export default function VisualIntelligenceSection({
           title: `PDF Source Page ${fig.sourcePage}`,
           subtitle: `${fig.figureNumber} · ${fig.title}`,
           src: data.dataUrl,
+          figureIndex,
+          zoom: 1,
         });
       }
     } finally {
@@ -297,17 +371,80 @@ export default function VisualIntelligenceSection({
     }
   };
 
+  const showFigureAt = async (figureIndex: number) => {
+    const figure = figures[figureIndex];
+    if (!figure) return;
+    const src = figure.imageDataUrl || figure.pageImageDataUrl;
+    if (src) {
+      setLightbox({ title: `${figure.figureNumber}: ${figure.title}`, subtitle: `Original PDF · Page ${figure.sourcePage}`, src, figureIndex, zoom: 1 });
+      return;
+    }
+    await inspectPdfPage(figure);
+  };
+
+  const askFigureQuestion = async (fig: VisualFigureData) => {
+    const question = followUpDrafts[fig.figureId]?.trim();
+    if (!question || !paperId || !analysisId || !headers) return;
+    setAskingFigure(fig.figureId);
+    setFigureActionError('');
+    try {
+      const response = await fetch(`/api/ai/papers/${encodeURIComponent(paperId)}/visual/${encodeURIComponent(fig.figureId)}/questions`, {
+        method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ analysisId, question }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Could not answer that figure question.');
+      setFollowUpAnswers((current) => ({ ...current, [fig.figureId]: payload.answer }));
+    } catch (error) {
+      setFigureActionError(error instanceof Error ? error.message : 'Could not answer that figure question.');
+    } finally { setAskingFigure(''); }
+  };
+
+  const saveFigureNotes = async (fig: VisualFigureData) => {
+    if (!paperId || !analysisId || !headers) return;
+    setSavingNotesFor(fig.figureId);
+    setFigureActionError('');
+    try {
+      const response = await fetch(`/api/ai/papers/${encodeURIComponent(paperId)}/visual/${encodeURIComponent(fig.figureId)}/notes`, {
+        method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ analysisId, notes: notesDrafts[fig.figureId] ?? fig.researcherNotes ?? '' }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Could not save figure notes.');
+      setNotesDrafts((current) => ({ ...current, [fig.figureId]: payload.researcherNotes || '' }));
+    } catch (error) {
+      setFigureActionError(error instanceof Error ? error.message : 'Could not save figure notes.');
+    } finally { setSavingNotesFor(''); }
+  };
+
+  const retryVisualAnalysis = async () => {
+    if (!paperId || !analysisId || !headers) return;
+    setRetryingVisual(true);
+    setVisualAnalysis((current) => current ? { ...current, status: 'processing', stage: 'reading_pdf', summary: 'Retrying visual extraction from the source PDF…' } : current);
+    try {
+      const response = await fetch(`/api/ai/papers/${encodeURIComponent(paperId)}/visual`, {
+        method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ analysisId }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Visual analysis retry failed.');
+      if (payload.visualAnalysis) setVisualAnalysis(payload.visualAnalysis);
+    } catch (error) {
+      setVisualAnalysis((current) => current ? { ...current, status: 'failed', summary: error instanceof Error ? error.message : 'Visual analysis retry failed.' } : current);
+    } finally { setRetryingVisual(false); }
+  };
+
   return (
     <section className="deep-section vi-section" aria-labelledby="visual-results-heading">
       <div className="vi-header">
         <div>
           <div className="section-kicker">VISUAL INTELLIGENCE · MULTIMODAL EVIDENCE</div>
-          <h3 id="visual-results-heading">Visual Results and Figure Analysis</h3>
+          <h3 id="visual-results-heading">Visual Evidence &amp; Figure Intelligence</h3>
         </div>
         <div className="vi-header-stats">
           <span className="vi-stat-pill">
             <FileImage size={13} /> {figures.length} Figures
           </span>
+          <span className="vi-stat-pill"><BarChart3 size={13} /> {visualAnalysis.totalCharts ?? charts.length} Charts</span>
+          <span className="vi-stat-pill"><GitBranch size={13} /> {visualAnalysis.totalDiagrams ?? diagrams.length} Diagrams</span>
           <span className="vi-stat-pill">
             <TableIcon size={13} /> {tables.length} Tables
           </span>
@@ -316,12 +453,24 @@ export default function VisualIntelligenceSection({
 
       <div className="vi-summary-banner">{visualAnalysis.summary}</div>
 
-      {!visualAnalysis.hasVisualElements || (figures.length === 0 && tables.length === 0) ? (
+      {visualAnalysis.status === 'processing' && (
+        <div className="vi-processing" role="status" aria-live="polite">
+          <strong>Visual analysis in progress</strong>
+          <ol>{[
+            ['reading_pdf', 'Reading PDF'], ['extracting_text', 'Extracting page text'],
+            ['detecting_visual_pages', 'Detecting visual pages'], ['rendering_pages', 'Rendering high-resolution samples'],
+            ['interpreting_with_gemini', 'Interpreting visuals with Gemini'], ['integrating_findings', 'Connecting to paper findings'],
+          ].map(([stage, label]) => <li className={visualAnalysis.completedStages?.includes(stage) ? 'is-complete' : visualAnalysis.stage === stage ? 'is-current' : ''} key={stage}>{label}</li>)}</ol>
+        </div>
+      )}
+
+      {visualAnalysis.status !== 'processing' && (!visualAnalysis.hasVisualElements || (figures.length === 0 && tables.length === 0)) ? (
         <div className="vi-empty">
           <FileImage size={18} />
-          <span>No relevant figures or charts were detected in this paper.</span>
+          <span>{visualAnalysis.status === 'failed' ? 'Visual processing failed or reached its request limit. Existing text analysis remains available.' : 'No relevant visual elements were detected in the inspected PDF. Review the limitations before concluding none exist.'}</span>
+          {visualAnalysis.status === 'failed' && analysisId && paperId && headers && <button type="button" className="vi-btn" disabled={retryingVisual} onClick={() => void retryVisualAnalysis()}>{retryingVisual ? 'Retrying…' : 'Retry visual analysis'}</button>}
         </div>
-      ) : (
+      ) : visualAnalysis.status !== 'processing' && (
         <>
           <div className="vi-tabs" role="tablist" aria-label="Visual intelligence views">
             <button
@@ -372,8 +521,22 @@ export default function VisualIntelligenceSection({
           </div>
 
           {(activeTab === 'gallery' || activeTab === 'diagrams') && (
+            <>
+            {activeTab === 'gallery' && <div className="vi-category-filter">
+              <label htmlFor="vi-category-select">Visual category</label>
+              <select id="vi-category-select" value={category} onChange={(event) => setCategory(event.target.value as FigureCategory)}>
+                <option value="all">All figures · document order</option>
+                <option value="performance">Experimental results &amp; performance charts</option>
+                <option value="statistical">Statistical visualizations</option>
+                <option value="methodology">Methodology &amp; workflow diagrams</option>
+                <option value="architecture">System architecture &amp; frameworks</option>
+                <option value="comparative">Comparative analysis charts</option>
+                <option value="scientific">Scientific figures &amp; illustrations</option>
+                <option value="unclassified">Unclassified visuals</option>
+              </select>
+            </div>}
             <div className="vi-gallery">
-              {(activeTab === 'gallery' ? figures : diagrams).map((fig) => {
+              {(activeTab === 'gallery' ? filteredFigures : diagrams).map((fig) => {
                 const isExpanded = Boolean(expandedIds[fig.figureId]);
                 return (
                   <article className="vi-card" key={fig.figureId}>
@@ -383,6 +546,7 @@ export default function VisualIntelligenceSection({
                         <img src={fig.imageDataUrl} alt={`${fig.figureNumber}: ${fig.title}`} loading="lazy" />
                       </div>
                     )}
+                    {!fig.imageDataUrl && <button className="vi-source-preview" type="button" onClick={() => void inspectPdfPage(fig)} disabled={!paperId || loadingPage === fig.sourcePage} aria-label={`Open PDF source page ${fig.sourcePage}`}><Eye size={15}/>{loadingPage === fig.sourcePage ? 'Loading source page…' : `View original PDF page ${fig.sourcePage}`}</button>}
                     <div className="vi-card-body">
                       <div className="vi-card-meta">
                         <div className="vi-badges">
@@ -404,21 +568,7 @@ export default function VisualIntelligenceSection({
                           {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                           {isExpanded ? 'Hide details' : 'Full interpretation'}
                         </button>
-                        {fig.imageDataUrl && (
-                          <button
-                            type="button"
-                            className="vi-btn"
-                            onClick={() =>
-                              setLightbox({
-                                title: `${fig.figureNumber}: ${fig.title}`,
-                                subtitle: `Original extracted figure · Page ${fig.sourcePage}`,
-                                src: fig.imageDataUrl!,
-                              })
-                            }
-                          >
-                            <Maximize2 size={13} /> Enlarge
-                          </button>
-                        )}
+                        <button type="button" className="vi-btn" disabled={loadingPage === fig.sourcePage} onClick={() => void showFigureAt(figures.findIndex((item) => item.figureId === fig.figureId))}><Maximize2 size={13}/>{fig.imageDataUrl ? 'Enlarge' : loadingPage === fig.sourcePage ? 'Loading…' : 'Open figure'}</button>
                         {(fig.pageImageDataUrl || (paperId && headers)) && (
                           <button
                             type="button"
@@ -429,6 +579,7 @@ export default function VisualIntelligenceSection({
                             <Eye size={13} /> {loadingPage === fig.sourcePage ? 'Loading…' : `PDF p.${fig.sourcePage}`}
                           </button>
                         )}
+                        <button type="button" className="vi-btn" onClick={() => document.getElementById(relatedSectionAnchor(fig.relatedSection))?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><ExternalLink size={13}/> Related analysis</button>
                         <button type="button" className="vi-btn" onClick={() => void copyFigureAnalysis(fig)}>
                           {copiedId === fig.figureId ? <Check size={13} /> : <Copy size={13} />}
                           {copiedId === fig.figureId ? 'Copied' : 'Copy'}
@@ -453,8 +604,10 @@ export default function VisualIntelligenceSection({
                             <strong>Related section & verification</strong>
                             <span>
                               {fig.relatedSection} · Status: {formatFigureType(fig.verificationStatus)}
+                              {' · Evidence: '}{formatFigureType(fig.evidenceSource)}
                             </span>
                           </div>
+                          {fig.extractedData.dataPoints?.length ? <div className="vi-detail-block"><strong>Numerical evidence provenance</strong><ul>{fig.extractedData.dataPoints.flatMap((point) => point.values.map((value, idx) => <li key={`${point.label}-${idx}`}>{point.label} · {value.series}: {value.value}{value.estimated ? ' (estimated)' : ''} — {formatFigureType(value.source)}</li>))}</ul></div> : null}
                           {fig.interpretation.variablesAndMetrics.length > 0 && (
                             <div className="vi-detail-block">
                               <strong>Variables & metrics</strong>
@@ -507,6 +660,8 @@ export default function VisualIntelligenceSection({
                             <strong>Confidence & limitations</strong>
                             <span>{fig.interpretation.limitations}</span>
                           </div>
+                          <div className="vi-detail-block"><strong>Ask about this figure</strong><div className="vi-figure-followup"><input maxLength={1000} value={followUpDrafts[fig.figureId] || ''} placeholder="Ask about a trend or evidence source…" onChange={(event) => setFollowUpDrafts((current) => ({ ...current, [fig.figureId]: event.target.value }))} disabled={!analysisId || askingFigure === fig.figureId}/><button type="button" className="vi-btn" disabled={!analysisId || !followUpDrafts[fig.figureId]?.trim() || askingFigure === fig.figureId} onClick={() => void askFigureQuestion(fig)}><MessageCircle size={13}/>{askingFigure === fig.figureId ? 'Checking…' : 'Ask'}</button></div>{followUpAnswers[fig.figureId] && <p className="vi-explanation" role="status">{followUpAnswers[fig.figureId]}</p>}</div>
+                          <div className="vi-detail-block"><strong>Research notes</strong><textarea maxLength={5000} value={notesDrafts[fig.figureId] ?? fig.researcherNotes ?? ''} placeholder="Researcher notes tied to this figure…" onChange={(event) => setNotesDrafts((current) => ({ ...current, [fig.figureId]: event.target.value }))} disabled={!analysisId || savingNotesFor === fig.figureId}/><button type="button" className="vi-btn" disabled={!analysisId || savingNotesFor === fig.figureId} onClick={() => void saveFigureNotes(fig)}><Save size={13}/>{savingNotesFor === fig.figureId ? 'Saving…' : 'Save notes'}</button>{figureActionError && <small role="alert">{figureActionError}</small>}</div>
                         </div>
                       )}
                     </div>
@@ -517,6 +672,7 @@ export default function VisualIntelligenceSection({
                 <div className="vi-empty">No workflow or architecture diagrams were detected in this paper.</div>
               )}
             </div>
+            </>
           )}
 
           {activeTab === 'charts' && (
@@ -660,11 +816,16 @@ export default function VisualIntelligenceSection({
                 <strong>{lightbox.title}</strong>
                 <div style={{ fontSize: 12, opacity: 0.75 }}>{lightbox.subtitle}</div>
               </div>
-              <button type="button" className="vi-btn" onClick={() => setLightbox(null)} aria-label="Close preview">
-                <X size={15} /> Close
-              </button>
+              <div className="vi-lightbox-controls">
+                <button type="button" className="vi-btn" aria-label="Previous figure" disabled={lightbox.figureIndex <= 0} onClick={() => void showFigureAt(lightbox.figureIndex - 1)}>‹</button>
+                <button type="button" className="vi-btn" aria-label="Zoom out" onClick={() => setLightbox((current) => current ? { ...current, zoom: Math.max(0.5, current.zoom - 0.25) } : current)}>−</button>
+                <span>{Math.round(lightbox.zoom * 100)}%</span>
+                <button type="button" className="vi-btn" aria-label="Zoom in" onClick={() => setLightbox((current) => current ? { ...current, zoom: Math.min(3, current.zoom + 0.25) } : current)}>+</button>
+                <button type="button" className="vi-btn" aria-label="Next figure" disabled={lightbox.figureIndex >= figures.length - 1} onClick={() => void showFigureAt(lightbox.figureIndex + 1)}>›</button>
+                <button type="button" className="vi-btn" onClick={() => setLightbox(null)} aria-label="Close preview"><X size={15}/> Close</button>
+              </div>
             </div>
-            <img className="vi-lightbox-img" src={lightbox.src} alt={lightbox.title} />
+            <img className="vi-lightbox-img" style={{ transform: `scale(${lightbox.zoom})` }} src={lightbox.src} alt={lightbox.title} />
           </div>
         </div>
       )}

@@ -1,0 +1,231 @@
+.deep-evidence-reference {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 0 13px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+  border-radius: 8px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 8%, var(--panel)), var(--panel));
+  font-family: inherit;
+}
+
+.deep-evidence-reference-kicker {
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .11em;
+  line-height: 1.4;
+}
+
+.deep-evidence-reference-heading,
+.deep-evidence-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.deep-evidence-reference-heading > span {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.deep-evidence-reference p {
+  margin: 0;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.deep-evidence-reference .deep-evidence-citation strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.deep-evidence-reference .deep-evidence-citation cite {
+  color: var(--text);
+  font-style: italic;
+}
+
+.deep-evidence-reference-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 8px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.deep-evidence-reference-meta > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.deep-evidence-reference-meta b,
+.deep-evidence-details b {
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.deep-evidence-reference-meta a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  text-underline-offset: 2px;
+}
+
+.deep-evidence-reference-meta a:hover {
+  text-decoration-color: currentColor;
+}
+
+.deep-evidence {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 0 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+}
+
+.deep-evidence-claim {
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.deep-evidence-card-heading > span:first-child {
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: .1em;
+}
+
+.deep-evidence-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.deep-evidence blockquote {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 13px;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  border-radius: 0 5px 5px 0;
+  background: color-mix(in srgb, var(--accent) 5%, var(--panel));
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.deep-evidence-details {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.deep-evidence-details > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.deep-evidence-confidence {
+  width: fit-content;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+  border-radius: 99px;
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.deep-evidence-confidence.is-low {
+  border-color: rgba(245, 158, 11, .3);
+  color: #d6a85e;
+}
+
+.deep-evidence-provenance-note {
+  margin: 0 0 11px !important;
+  color: var(--muted) !important;
+  font-family: inherit;
+  font-size: 10px !important;
+  line-height: 1.6 !important;
+}
+
+.deep-evidence-source-link {
+  width: fit-content;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  text-underline-offset: 2px;
+}
+
+.deep-evidence-source-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.deep-evidence-details > small {
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.app.theme-cyber .deep-evidence-reference {
+  border-color: rgba(34, 211, 238, .25);
+  background: linear-gradient(135deg, rgba(124, 58, 237, .1), rgba(17, 25, 35, .94));
+}
+
+.app.theme-cyber .deep-evidence blockquote {
+  border-left-color: #22D3EE;
+  background: rgba(34, 211, 238, .045);
+}
+
+.app.theme-cyber .deep-evidence-verified,
+.app.theme-cyber .deep-evidence-confidence {
+  color: #67e8f9;
+}
+
+.app.theme-cyber .deep-evidence-confidence.is-low {
+  color: #fbbf24;
+}
+
+@media (max-width: 650px) {
+  .deep-evidence-reference,
+  .deep-evidence {
+    padding: 12px;
+  }
+}

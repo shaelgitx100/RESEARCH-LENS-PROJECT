@@ -21,9 +21,15 @@ interface ExtractedAsset {
   height: number;
 }
 
+export type VisualProcessingStage = 'reading_pdf' | 'extracting_text' | 'detecting_visual_pages' | 'rendering_pages' | 'interpreting_with_gemini' | 'integrating_findings';
+type StageReporter = (stage: VisualProcessingStage) => void | Promise<void>;
+
 const VISUAL_KEYWORD_RE = /\b(fig(?:ure)?\.?\s*\d+|table\s*\d+|chart|graph|plot|diagram|architecture|workflow|confusion\s+matrix|roc\s+curve|heatmap|histogram|scatter)\b/i;
-const MAX_CANDIDATE_PAGES = process.env.VERCEL ? 5 : 10;
-const MAX_EMBEDDED_IMAGES = process.env.VERCEL ? 8 : 16;
+const MAX_PAGE_SCAN = process.env.VERCEL ? 80 : 160;
+const MAX_RENDERED_PAGES = process.env.VERCEL ? 4 : 8;
+const MAX_EMBEDDED_IMAGES = process.env.VERCEL ? 4 : 8;
+const CHART_FIGURE_TYPES = new Set(['bar_chart', 'line_graph', 'pie_chart', 'scatter_plot', 'histogram', 'box_plot', 'roc_curve', 'precision_recall_curve', 'confusion_matrix', 'heatmap', 'performance_comparison', 'statistical_plot']);
+const DIAGRAM_FIGURE_TYPES = new Set(['research_workflow', 'system_architecture', 'model_architecture']);
 
 function parseDataUrl(dataUrl: string): { mimeType: string; base64: string } {
   const match = /^data:([^;]+);base64,(.+)$/s.exec(dataUrl);
@@ -37,6 +43,8 @@ function emptyVisualAnalysis(reason: string): VisualAnalysisResult {
     summary: reason,
     totalFigures: 0,
     totalTables: 0,
+    totalCharts: 0,
+    totalDiagrams: 0,
     figures: [],
     tables: [],
     integratedFindings: [],
@@ -117,32 +125,55 @@ export async function renderPdfPageImage(pdfBuffer: Buffer, pageNumber: number):
 }
 
 /** Extract visual assets (embedded images, page screenshots, and vector tables) from a PDF buffer. */
-async function extractPdfVisualAssets(pdfBuffer: Buffer) {
+async function extractPdfVisualAssets(pdfBuffer: Buffer, reportStage?: StageReporter) {
   const parser = await createPdfParser(pdfBuffer);
 
   try {
-    const textResult = await parser.getText();
-    const totalPages = textResult.total || textResult.pages.length || 1;
+    await reportStage?.('reading_pdf');
+    const info = await parser.getInfo();
+    const totalPages = Math.max(1, Number((info as { total?: number }).total ?? 1));
+    const stride = Math.max(1, Math.ceil(totalPages / MAX_PAGE_SCAN));
+    const scanPages = Array.from(new Set([
+      ...Array.from({ length: Math.ceil(totalPages / stride) }, (_, index) => index * stride + 1),
+      ...Array.from({ length: Math.min(totalPages, 12) }, (_, index) => index + 1),
+    ])).filter((page) => page <= totalPages).sort((a, b) => a - b);
+    await reportStage?.('extracting_text');
+    const textResult = await parser.getText({ partial: scanPages });
     const pageTexts = new Map<number, string>();
     const candidatePageSet = new Set<number>();
+    const pageScores = new Map<number, number>();
 
     for (const page of textResult.pages) {
       pageTexts.set(page.num, page.text);
       if (VISUAL_KEYWORD_RE.test(page.text)) {
         candidatePageSet.add(page.num);
+        pageScores.set(page.num, (pageScores.get(page.num) || 0) + 4);
       }
     }
 
-    const imageResult = await parser.getImage({ imageDataUrl: true, imageThreshold: 80 }).catch(() => ({ pages: [], total: 0 }));
+    for (let page = 1; page <= totalPages; page += Math.max(1, Math.floor(totalPages / 6))) {
+      candidatePageSet.add(page);
+      pageScores.set(page, (pageScores.get(page) || 0) + 1);
+    }
+    await reportStage?.('detecting_visual_pages');
+    const candidateScanPages = [...candidatePageSet]
+      .sort((a, b) => (pageScores.get(b) || 0) - (pageScores.get(a) || 0) || a - b)
+      .slice(0, 24)
+      .sort((a, b) => a - b);
+    const imageResult = await parser.getImage({ partial: candidateScanPages, imageDataUrl: true, imageThreshold: 90 }).catch(() => ({ pages: [], total: 0 }));
     for (const pageImg of imageResult.pages) {
-      if (pageImg.images.length > 0) candidatePageSet.add(pageImg.pageNumber);
+      if (pageImg.images.length > 0) {
+        candidatePageSet.add(pageImg.pageNumber);
+        pageScores.set(pageImg.pageNumber, (pageScores.get(pageImg.pageNumber) || 0) + 3 + pageImg.images.length);
+      }
     }
 
-    const tableResult = await parser.getTable().catch(() => ({ pages: [], mergedTables: [], total: 0 }));
+    const tableResult = await parser.getTable({ partial: candidateScanPages }).catch(() => ({ pages: [], mergedTables: [], total: 0 }));
     const detectedTablesText: string[] = [];
     for (const pageTable of tableResult.pages) {
       if (pageTable.tables.length > 0) {
         candidatePageSet.add(pageTable.num);
+        pageScores.set(pageTable.num, (pageScores.get(pageTable.num) || 0) + 3);
         pageTable.tables.forEach((tbl, idx) => {
           const preview = tbl.slice(0, 25).map((row) => row.join(' | ')).join('\n');
           detectedTablesText.push(`[Page ${pageTable.num}, Detected Grid Table ${idx + 1}]\n${preview}`);
@@ -150,15 +181,14 @@ async function extractPdfVisualAssets(pdfBuffer: Buffer) {
       }
     }
 
-    if (candidatePageSet.size === 0) {
-      const limit = Math.min(totalPages, 6);
-      for (let p = 1; p <= limit; p += 1) candidatePageSet.add(p);
-    }
-
-    const candidatePages = [...candidatePageSet].sort((a, b) => a - b).slice(0, MAX_CANDIDATE_PAGES);
+    const candidatePages = [...candidatePageSet]
+      .sort((a, b) => (pageScores.get(b) || 0) - (pageScores.get(a) || 0) || a - b)
+      .slice(0, MAX_RENDERED_PAGES)
+      .sort((a, b) => a - b);
+    await reportStage?.('rendering_pages');
     const screenshotResult = await parser.getScreenshot({
       partial: candidatePages,
-      desiredWidth: 1050,
+      desiredWidth: 1600,
       imageDataUrl: true,
     }).catch(() => ({ pages: [], total: 0 }));
 
@@ -202,7 +232,7 @@ async function extractPdfVisualAssets(pdfBuffer: Buffer) {
       }
     }
 
-    return { assets, pageTexts, candidatePages, detectedTablesText, totalPages };
+    return { assets, pageTexts, candidatePages, detectedTablesText, totalPages, scanPages };
   } finally {
     await parser.destroy();
   }
@@ -210,11 +240,13 @@ async function extractPdfVisualAssets(pdfBuffer: Buffer) {
 
 function buildVisualPromptText(
   paperTitle: string,
+  totalPages: number,
   candidatePages: number[],
   pageTexts: Map<number, string>,
   detectedTablesText: string[],
   assetList: ExtractedAsset[],
   fallbackText?: string,
+  analysisContext?: string,
 ): string {
   const pageContext = candidatePages
     .map((p) => {
@@ -227,21 +259,21 @@ function buildVisualPromptText(
     .map((a) => `- ${a.imageRef} (page ${a.pageNumber}, ${a.kind}, ${a.width}x${a.height})`)
     .join('\n');
 
-  return `You are analyzing the visual research evidence (figures, charts, graphs, diagrams, plots, and tables) of the academic paper titled: "${paperTitle}".
+  return `Analyze the complete original PDF and the visual research evidence of "${paperTitle}". The attached application/pdf is the primary source and contains ${totalPages} pages. Inspect the entire PDF; high-resolution page images are supplemental samples for legibility.
 
 INSTRUCTIONS:
-1. Inspect every attached page image and embedded figure image carefully.
-2. Detect all meaningful academic visual elements: bar charts, line graphs, pie charts, scatter plots, histograms, ROC curves, precision-recall curves, confusion matrices, heatmaps, performance comparison charts, statistical plots, research workflow diagrams, system/model architecture diagrams, experimental result figures, mathematical illustrations, and tables.
-3. Ignore decorative logos, page headers/footers, or tiny icons.
-4. For each figure:
-   - Assign the best matching \`imageRef\` from the Asset Manifest below (prefer the embedded imageRef if it shows that exact figure cleanly; otherwise use \`page-<sourcePage>\`).
-   - Preserve the exact original \`figureNumber\`, \`caption\`, and \`sourcePage\`.
+1. Detect charts (bar, line, pie, scatter, histogram, box, ROC, precision-recall, confusion matrix, heatmap, performance comparisons), statistical plots, research/workflow diagrams, system/model architectures, experimental figures, and tables. Do not require a caption to recognize a visual.
+2. Ignore decorative logos, headers, footers, and tiny icons. Preserve exact 1-based original PDF page numbers, figure/table numbering, and captions when readable. Deduplicate repeated references to the same visual; preserve distinct panels as one multi-panel figure when appropriate.
+3. For each visual:
+   - Use a matching manifest imageRef if available; otherwise set imageRef to page-<sourcePage> for the visual in the attached PDF.
+   - Include evidenceSource (native_pdf_visual, page_render, embedded_image, caption, surrounding_text), category/type, caption, title, and page.
    - Provide a complete structured interpretation covering what it represents, variables/metrics, trends/patterns, comparisons/relationships, significant observations, research implications, associated methodology, confidence, and limitations.
    - Connect it to the most relevant analysis section (\`relatedSection\`).
-   - CRITICAL ANTI-FABRICATION RULE: Only set \`extractedData.available = true\` and populate \`dataPoints\` if exact numerical values are explicitly readable from data labels, axis ticks, or accompanying tables in the source. If exact values cannot be reliably read from the image, set \`extractedData.available = false\`, \`chartType: "none"\`, and explain why in \`extractionMethod\`. NEVER guess or fabricate numbers.
-5. For each table:
-   - Extract headers, rows, units, best-performing results, statistical significance markers, experimental conditions, footnotes, and a concise interpretation without altering original values.
-6. If NO meaningful figures, charts, diagrams, or tables exist, set \`hasVisualElements: false\` and return empty \`figures\` and \`tables\` arrays.
+   - Identify axis labels/meaning, units, legends, series, variables, trends, comparisons, extrema, intersections, anomalies and research significance only when supported by the PDF. Distinguish correlation from causation.
+   - Classify a chart from visual form even when exact values are unreadable. Set chartType to none only for a non-chart. Never invent numerical values. For every returned number, mark source as visible_label, figure_caption, surrounding_text, or visual_estimate and mark estimated=true only for visual estimates. If unclear, omit the value and state the limitation.
+   - Compare the interpretation with caption and surrounding text; say whether the text supports, qualifies, or conflicts with the visual. Do not assert significance absent source evidence.
+4. For each table, extract readable headers, rows, units, comparisons, significance notation, conditions and footnotes without altering source values.
+5. If no meaningful visuals are found in the entire PDF, set hasVisualElements false and return empty visual arrays. If coverage was incomplete, state that explicitly.
 
 ASSET MANIFEST:
 ${assetManifest || '(No extracted images)'}
@@ -249,7 +281,10 @@ ${assetManifest || '(No extracted images)'}
 ${detectedTablesText.length ? `VECTOR TABLES DETECTED BY PARSER:\n${detectedTablesText.slice(0, 8).join('\n\n')}\n` : ''}
 
 PAGE TEXT EXCERPTS:
-${pageContext || (fallbackText || '').slice(0, 6000)}`;
+${pageContext || (fallbackText || '').slice(0, 6000)}
+
+PREVIOUS STRUCTURED PAPER ANALYSIS (cross-reference only; verify against the PDF):
+${(analysisContext || '').slice(0, 10000) || '(No prior structured analysis available.)'}`;
 }
 
 /**
@@ -260,6 +295,8 @@ export async function analyzeVisualElements(
   pdfBuffer: Buffer | null | undefined,
   paperTitle: string,
   extractedText?: string,
+  analysisContext?: string,
+  reportStage?: StageReporter,
 ): Promise<VisualAnalysisResult> {
   if (!pdfBuffer || pdfBuffer.length === 0) {
     return emptyVisualAnalysis(
@@ -268,28 +305,30 @@ export async function analyzeVisualElements(
   }
 
   try {
-    const { assets, pageTexts, candidatePages, detectedTablesText } = await extractPdfVisualAssets(pdfBuffer);
+    const { assets, pageTexts, candidatePages, detectedTablesText, totalPages } = await extractPdfVisualAssets(pdfBuffer, reportStage);
     const assetList = [...assets.values()];
-
-    if (assetList.length === 0) {
-      return emptyVisualAnalysis('No extractable pages or visual assets were found in this PDF.');
-    }
 
     const promptText = buildVisualPromptText(
       paperTitle,
+      totalPages,
       candidatePages,
       pageTexts,
       detectedTablesText,
       assetList,
       extractedText,
+      analysisContext,
     );
 
-    const contents: Array<Record<string, unknown>> = [{ text: promptText }];
+    const contents: Array<Record<string, unknown>> = [
+      { text: promptText },
+      { inlineData: { mimeType: 'application/pdf', data: pdfBuffer.toString('base64') } },
+    ];
     for (const asset of assetList) {
       contents.push({ text: `[Visual Asset: ${asset.imageRef} | Page ${asset.pageNumber} | ${asset.kind}]` });
       contents.push({ inlineData: { mimeType: asset.mimeType, data: asset.base64 } });
     }
 
+    await reportStage?.('interpreting_with_gemini');
     const { result: response, model } = await generateWithGeminiFallback((selectedModel) =>
       getGeminiClient().models.generateContent({
         model: selectedModel,
@@ -305,6 +344,7 @@ export async function analyzeVisualElements(
     );
 
     const parsed = parseStructuredResponse(response.text, visualAnalysisSchema, 'visual intelligence analysis');
+    await reportStage?.('integrating_findings');
 
     const hydratedFigures: VisualFigure[] = parsed.figures.map((fig) => {
       const matchedAsset = assets.get(fig.imageRef);
@@ -320,14 +360,26 @@ export async function analyzeVisualElements(
       };
     });
 
-    const hasVisuals = parsed.hasVisualElements && (hydratedFigures.length > 0 || parsed.tables.length > 0);
+    const uniqueFigures = [...new Map(hydratedFigures.map((fig) => [
+      `${fig.figureNumber.trim().toLowerCase()}|${fig.sourcePage}`,
+      fig,
+    ])).values()];
+    const uniqueTables = [...new Map(parsed.tables.map((table) => [
+      `${table.tableNumber.trim().toLowerCase()}|${table.sourcePage}`,
+      table,
+    ])).values()];
+
+    const hasVisuals = uniqueFigures.length > 0 || uniqueTables.length > 0;
 
     return {
       ...parsed,
       hasVisualElements: hasVisuals,
-      figures: hydratedFigures,
-      totalFigures: hydratedFigures.length,
-      totalTables: parsed.tables.length,
+      figures: uniqueFigures,
+      tables: uniqueTables,
+      totalFigures: uniqueFigures.length,
+      totalTables: uniqueTables.length,
+      totalCharts: uniqueFigures.filter((figure) => CHART_FIGURE_TYPES.has(figure.figureType)).length,
+      totalDiagrams: uniqueFigures.filter((figure) => DIAGRAM_FIGURE_TYPES.has(figure.figureType)).length,
       aiModel: model,
     };
   } catch (error) {

@@ -3,7 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { isDatabaseConnected } from '../../Config/db.js';
 import { requireAuth } from '../../Middleware/authMiddleware.js';
 import { attachWorkspace } from '../../Services/workspaceService.js';
-import { analyzePaperController, analyzePaperVisualController, listAiFeatureResultsController, runAiFeatureController } from '../Controllers/ai.controller.js';
+import { analyzePaperController, analyzePaperVisualController, askVisualFigureController, listAiFeatureResultsController, runAiFeatureController, saveVisualFigureNotesController } from '../Controllers/ai.controller.js';
 
 const router = Router();
 const requireDatabase = (_req: Request, res: Response, next: NextFunction) => {
@@ -22,6 +22,8 @@ export const userAiLimit = rateLimit({
 
 router.post('/papers/:paperId/analyze', requireAuth, requireDatabase, attachWorkspace, userAiLimit, analyzePaperController);
 router.post('/papers/:paperId/visual', requireAuth, requireDatabase, attachWorkspace, analyzePaperVisualController);
+router.post('/papers/:paperId/visual/:figureId/questions', requireAuth, requireDatabase, attachWorkspace, userAiLimit, askVisualFigureController);
+router.put('/papers/:paperId/visual/:figureId/notes', requireAuth, requireDatabase, attachWorkspace, saveVisualFigureNotesController);
 router.post('/features/:feature', requireAuth, requireDatabase, attachWorkspace, userAiLimit, runAiFeatureController);
 router.get('/features/:feature', requireAuth, requireDatabase, attachWorkspace, listAiFeatureResultsController);
 

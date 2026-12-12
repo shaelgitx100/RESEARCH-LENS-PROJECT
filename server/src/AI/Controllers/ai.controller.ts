@@ -6,7 +6,13 @@ import { DEFAULT_ANALYSIS_PREFERENCES } from '../Types/paper.types.js';
 import { aiFeatureNames } from '../Types/feature.types.js';
 import { validateAiFeatureRequest } from '../Validators/ai.validator.js';
 import { runAiFeature } from '../Services/aiFeatureOrchestrator.service.js';
-import { AiFeatureResult } from '../../model/index.js';
+import { AiFeatureResult, Analysis, Paper } from '../../model/index.js';
+import { fetchPdfBufferFromPaper } from '../../Services/blobPdfService.js';
+import { createPdfParser } from '../../Utils/pdfParser.js';
+import { renderPdfPageImage } from '../Services/visualIntelligence.service.js';
+import { getGeminiClient } from '../../Config/gemini.js';
+import { generateWithGeminiFallback } from '../Clients/geminiRequest.js';
+import { RESEARCH_ASSISTANT_SYSTEM_PROMPT } from '../Prompts/system.prompt.js';
 
 const paperParamsSchema = z.object({
   paperId: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid paper identifier.'),
@@ -92,4 +98,58 @@ export const analyzePaperVisualController = asyncHandler(async (req, res) => {
 
   const visualAnalysis = await analyzeSavedPaperVisuals(parsed.data.paperId, req.userId, req.workspaceId!, analysisId);
   res.json({ visualAnalysis });
+});
+
+const visualFigureParams = paperParamsSchema.extend({ figureId: z.string().min(1).max(60) });
+const visualFigureQuestionSchema = z.object({ analysisId: z.string().regex(/^[a-f\d]{24}$/i), question: z.string().trim().min(3).max(1000) });
+
+export const askVisualFigureController = asyncHandler(async (req, res) => {
+  const params = visualFigureParams.safeParse(req.params);
+  const body = visualFigureQuestionSchema.safeParse(req.body);
+  if (!params.success || !body.success) throw new AppError(400, 'Provide a valid figure and a question of 3–1000 characters.');
+  const scope = { _id: body.data.analysisId, paperId: params.data.paperId, ownerId: req.userId, workspaceId: req.workspaceId };
+  const [analysis, paper] = await Promise.all([
+    Analysis.findOne(scope).select('visualAnalysis deepAnalysis.visualAnalysis').lean() as Promise<any>,
+    Paper.findOne({ _id: params.data.paperId, ownerId: req.userId, workspaceId: req.workspaceId }).select('title +pdfData blobUrl extractedText').lean() as Promise<any>,
+  ]);
+  if (!analysis || !paper) throw new AppError(404, 'Paper analysis not found.');
+  const visual = analysis.visualAnalysis ?? analysis.deepAnalysis?.visualAnalysis;
+  const figure = visual?.figures?.find((item: any) => item.figureId === params.data.figureId);
+  if (!figure) throw new AppError(404, 'The figure is not part of this saved analysis.');
+
+  const pdf = await fetchPdfBufferFromPaper(paper).catch(() => null);
+  let pageText = '';
+  let pageImage: string | null = null;
+  if (pdf) {
+    const parser = await createPdfParser(pdf);
+    try { pageText = (await parser.getText({ partial: [figure.sourcePage] })).pages[0]?.text?.slice(0, 5000) || ''; }
+    finally { await parser.destroy().catch(() => {}); }
+    pageImage = await renderPdfPageImage(pdf, figure.sourcePage).catch(() => null);
+  }
+
+  const prompt = `Answer a researcher follow-up about ${figure.figureNumber}, page ${figure.sourcePage}, in "${paper.title}". Ground the answer in the actual source-page image/text and validated figure record below. Clearly distinguish explicit source statements from interpretation; say when evidence is insufficient. Never invent values, statistical significance, citations, or causation.\n\nFIGURE RECORD:\n${JSON.stringify({ figureNumber: figure.figureNumber, title: figure.title, figureType: figure.figureType, caption: figure.caption, interpretation: figure.interpretation, extractedData: figure.extractedData }).slice(0, 8000)}\n\nPAGE TEXT:\n${pageText || '(No selectable text on source page)'}\n\nQUESTION:\n${body.data.question}`;
+  const contents: Array<Record<string, unknown>> = [{ text: prompt }];
+  const imageMatch = pageImage && /^data:([^;]+);base64,(.+)$/s.exec(pageImage);
+  if (imageMatch) contents.push({ inlineData: { mimeType: imageMatch[1], data: imageMatch[2] } });
+  const { result, model } = await generateWithGeminiFallback((selectedModel) => getGeminiClient().models.generateContent({
+    model: selectedModel, contents: contents as any,
+    config: { systemInstruction: RESEARCH_ASSISTANT_SYSTEM_PROMPT, temperature: 0.2, maxOutputTokens: 1200 },
+  }));
+  const answer = (result.text || '').trim();
+  if (!answer) throw new AppError(502, 'Gemini returned no figure answer.');
+  res.json({ answer, model, page: figure.sourcePage });
+});
+
+export const saveVisualFigureNotesController = asyncHandler(async (req, res) => {
+  const params = visualFigureParams.safeParse(req.params);
+  const body = z.object({ analysisId: z.string().regex(/^[a-f\d]{24}$/i), notes: z.string().max(5000) }).safeParse(req.body);
+  if (!params.success || !body.success) throw new AppError(400, 'Invalid figure notes request.');
+  const scope = { _id: body.data.analysisId, paperId: params.data.paperId, ownerId: req.userId, workspaceId: req.workspaceId };
+  const analysis = await Analysis.findOne(scope).select('visualAnalysis deepAnalysis.visualAnalysis').lean() as any;
+  if (!analysis) throw new AppError(404, 'Paper analysis not found.');
+  const visual = analysis.visualAnalysis ?? analysis.deepAnalysis?.visualAnalysis;
+  if (!visual?.figures?.some((item: any) => item.figureId === params.data.figureId)) throw new AppError(404, 'The figure is not part of this saved analysis.');
+  const nextVisual = { ...visual, figures: visual.figures.map((item: any) => item.figureId === params.data.figureId ? { ...item, researcherNotes: body.data.notes } : item) };
+  await Analysis.updateOne(scope, { $set: { visualAnalysis: nextVisual, 'deepAnalysis.visualAnalysis': nextVisual } });
+  res.json({ researcherNotes: body.data.notes });
 });
