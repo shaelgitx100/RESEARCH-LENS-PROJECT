@@ -1360,14 +1360,34 @@
 
 /* The shared logo also appears outside .app on sign-in and registration screens. */
 .auth-shell {
-  --accent: #12c8dc;
+  --accent: #34d399;
   position: relative;
   isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 18% 20%, rgba(16, 185, 129, .13), transparent 42%),
+    radial-gradient(ellipse at 88% 78%, rgba(45, 212, 191, .1), transparent 38%),
+    linear-gradient(145deg, #07120f, #101b18 52%, #091512);
 }
 
 .auth-card {
   position: relative;
   z-index: 2;
+  overflow: hidden;
+  border: 1px solid rgba(209, 250, 229, .2);
+  border-radius: 24px;
+  background: linear-gradient(145deg, rgba(25, 44, 37, .78), rgba(11, 25, 21, .72));
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, .38),
+    0 1px 0 rgba(236, 253, 245, .1) inset,
+    0 0 48px rgba(16, 185, 129, .07);
+  -webkit-backdrop-filter: blur(24px) saturate(135%);
+  backdrop-filter: blur(24px) saturate(135%);
+}
+
+.auth-card > * {
+  position: relative;
+  z-index: 1;
 }
 
 .auth-card .brand {
