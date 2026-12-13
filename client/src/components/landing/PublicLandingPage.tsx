@@ -16,6 +16,7 @@ import TechnologyArchitecture from './TechnologyArchitecture';
 import WorkflowSection from './WorkflowSection';
 import ProductShowcase from './ProductShowcase';
 import ReviewDashboard from './ReviewDashboard';
+import VisualResearchStory from './VisualResearchStory';
 import './landing.css';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -256,6 +257,7 @@ export default function PublicLandingPage({ onSignIn, onGetStarted, onPrivacyPol
       <Navbar onSignIn={onSignIn} onGetStarted={onGetStarted} />
       <main>
         <HeroSection onStartResearching={onGetStarted} onRateProject={() => setReviewOpen(true)} />
+        <VisualResearchStory />
         <ResearchChallenges />
         <PlatformOverview />
         <ResearchTrends />
