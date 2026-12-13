@@ -5,8 +5,12 @@ import multer from 'multer';
 import type { PDFParse as PDFParseType } from 'pdf-parse';
 import { createPdfParser } from '../Utils/pdfParser.js';
 import { z } from 'zod';
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { AiFeatureResult, Analysis, LiteratureReviewDocument, Paper, Project, Question, Report, ResearchNotebook, TelemetryEvent, User, Workspace } from '../model/index.js';
+import { PendingRegistration } from '../Models/PendingRegistration.js';
+import { ACTIVE_JOB_STATUSES, ProcessingJob } from '../Models/ProcessingJob.js';
+import { advanceProcessingJobStep, cancelProcessingJob, enqueuePaperJob, retryProcessingJob } from '../Services/paperJobService.js';
+import { assertValidPdfBuffer, extractPdfPagesAndMetadata } from '../Utils/pdfExtraction.js';
 import { ResearchGap } from '../Models/ResearchGap.js';
 import { Citation } from '../Models/Citation.js';
 import Annotation from '../Models/Annotation.js';
@@ -34,8 +38,9 @@ import aiRoutes, { userAiLimit } from '../AI/Routes/ai.routes.js';
 import { compareSavedPapers } from '../AI/Services/comparisonAnalysis.service.js';
 import { generateFeatureResult } from '../AI/Services/featureGeneration.service.js';
 import { extractScannedPdfTextWithGemini, renderPdfPageImage } from '../AI/Services/visualIntelligence.service.js';
-import { fetchPdfBufferFromPaper } from '../Services/blobPdfService.js';
-import { sendPasswordResetCode } from '../Services/emailService.js';
+import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
+import { deleteBlobSafely, fetchPdfBufferFromPaper, fetchPdfBufferFromUrl, isValidVercelBlobUrl } from '../Services/blobPdfService.js';
+import { sendPasswordResetCode, sendRegistrationOtpEmail } from '../Services/emailService.js';
 import { createWorkspace, deleteResearchProject, deleteWorkspace, renameWorkspace, resolveWorkspace } from '../Services/workspaceService.js';
 import { initialLiteratureReviewSections, isValidEditorDocument, sourceContainsEvidenceQuote } from '../Services/literatureReviewWorkspaceService.js';
 import {
@@ -454,21 +459,234 @@ const doiQuery = (doi: string) => {
   return new RegExp(`^(?:doi:\\s*|https?://(?:dx\\.)?doi\\.org/)?${escaped}$`, 'i');
 };
 
-// Authentication
-router.post('/auth/register', requireDatabase, wrap(async (req, res) => {
+// Authentication & Email OTP helpers
+const otpExpiryMinutes = () => Math.max(1, Number(process.env.OTP_EXPIRY_MINUTES) || 10);
+const otpCooldownSeconds = () => Math.max(10, Number(process.env.OTP_RESEND_COOLDOWN_SECONDS) || 60);
+const otpMaxAttempts = () => Math.max(3, Number(process.env.OTP_MAX_ATTEMPTS) || 5);
+const hashRegistrationOtp = (email: string, code: string) =>
+  createHash('sha256').update(`${email.toLowerCase()}:${code}:${secret() || 'researchlens-otp'}`).digest('hex');
+const verifyRegistrationOtpHash = (expectedHex: string, email: string, code: string) => {
+  const actualHex = hashRegistrationOtp(email, code);
+  const a = Buffer.from(expectedHex, 'hex');
+  const b = Buffer.from(actualHex, 'hex');
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+const maskEmailAddress = (email: string) => {
+  const [local = '', domain = ''] = email.split('@');
+  if (!domain) return email;
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}${'*'.repeat(Math.max(2, local.length - visible.length))}@${domain}`;
+};
+
+router.post('/auth/register', requireDatabase, heavyLimiter, wrap(async (req, res) => {
   const key = secret();
   if (!key || key.length < 32) return res.status(503).json({ error: 'Authentication is not configured.' });
-  const data = credentials.extend({ name: z.string().min(1).max(100) }).parse(req.body);
+  const data = credentials.extend({ name: z.string().trim().min(1).max(100) }).parse(req.body);
   if (await User.exists({ email: data.email })) return res.status(409).json({ error: 'Account already exists.' });
-  const user = await User.create({
-    name: data.name, email: data.email, passwordHash: await bcrypt.hash(data.password, 12),
-    role: process.env.ADMIN_EMAIL?.toLowerCase() === data.email ? 'admin' : 'researcher',
+
+  const passwordHash = await bcrypt.hash(data.password, 12);
+  const role = process.env.ADMIN_EMAIL?.toLowerCase() === data.email ? 'admin' : 'researcher';
+  const expiryMinutes = otpExpiryMinutes();
+  const cooldown = otpCooldownSeconds();
+  const existingPending = await PendingRegistration.findOne({ email: data.email });
+
+  if (existingPending) {
+    const elapsedSeconds = (Date.now() - new Date(existingPending.lastOtpSentAt).getTime()) / 1000;
+    if (elapsedSeconds < cooldown && existingPending.otpExpiresAt.getTime() > Date.now()) {
+      existingPending.name = data.name;
+      existingPending.passwordHash = passwordHash;
+      existingPending.role = role;
+      await existingPending.save();
+      const remaining = Math.ceil(cooldown - elapsedSeconds);
+      return res.status(202).json({
+        pendingVerification: true,
+        email: data.email,
+        maskedEmail: maskEmailAddress(data.email),
+        expiresAt: existingPending.otpExpiresAt,
+        cooldownSeconds: remaining,
+        message: 'A verification code was already sent to your email. Enter it below or wait to resend.',
+      });
+    }
+  }
+
+  const code = String(randomInt(100000, 1000000));
+  const otpHash = hashRegistrationOtp(data.email, code);
+  const otpExpiresAt = new Date(Date.now() + expiryMinutes * 60 * 1000);
+
+  const pending = await PendingRegistration.findOneAndUpdate(
+    { email: data.email },
+    {
+      name: data.name,
+      email: data.email,
+      passwordHash,
+      role,
+      otpHash,
+      otpExpiresAt,
+      otpAttempts: 0,
+      lastOtpSentAt: new Date(),
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true },
+  );
+
+  try {
+    await sendRegistrationOtpEmail({
+      to: data.email,
+      code,
+      recipientName: data.name,
+      expiryMinutes,
+    });
+  } catch (err) {
+    if (!existingPending) {
+      await PendingRegistration.deleteOne({ _id: pending._id }).catch(() => {});
+    }
+    throw err;
+  }
+
+  return res.status(202).json({
+    pendingVerification: true,
+    email: data.email,
+    maskedEmail: maskEmailAddress(data.email),
+    expiresAt: otpExpiresAt,
+    cooldownSeconds: cooldown,
+    message: 'We sent a 6-digit verification code to your email address.',
   });
+}));
+
+router.post('/auth/verify-email', requireDatabase, heavyLimiter, wrap(async (req, res) => {
+  const key = secret();
+  if (!key || key.length < 32) return res.status(503).json({ error: 'Authentication is not configured.' });
+  const data = z.object({
+    email: z.string().trim().email().transform((value) => value.toLowerCase()),
+    code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit verification code.'),
+  }).parse(req.body);
+
+  if (await User.exists({ email: data.email })) {
+    return res.status(409).json({ error: 'This email is already verified. Please sign in.' });
+  }
+
+  const pending = await PendingRegistration.findOne({ email: data.email });
+  if (!pending) {
+    return res.status(404).json({ error: 'No pending verification found for this email. Please register again.' });
+  }
+  if (pending.otpExpiresAt.getTime() <= Date.now()) {
+    return res.status(400).json({ error: 'Verification code has expired. Please request a new code.', expired: true });
+  }
+  const maxAttempts = otpMaxAttempts();
+  if (pending.otpAttempts >= maxAttempts) {
+    return res.status(429).json({ error: 'Too many invalid attempts. Please request a new verification code.', locked: true });
+  }
+
+  if (!verifyRegistrationOtpHash(pending.otpHash, data.email, data.code)) {
+    const updated = await PendingRegistration.findByIdAndUpdate(
+      pending._id,
+      { $inc: { otpAttempts: 1 } },
+      { new: true },
+    );
+    const attemptsRemaining = Math.max(0, maxAttempts - (updated?.otpAttempts ?? pending.otpAttempts + 1));
+    return res.status(400).json({
+      error: attemptsRemaining > 0
+        ? `Invalid verification code. ${attemptsRemaining} attempt${attemptsRemaining === 1 ? '' : 's'} remaining.`
+        : 'Too many invalid attempts. Please request a new verification code.',
+      attemptsRemaining,
+    });
+  }
+
+  // Consume the OTP atomically so single-use is strictly enforced even under concurrent requests.
+  const consumed = await PendingRegistration.findOneAndDelete({
+    _id: pending._id,
+    otpHash: pending.otpHash,
+  });
+  if (!consumed) {
+    return res.status(409).json({ error: 'This verification code has already been used.' });
+  }
+
+  const user = await User.create({
+    name: consumed.name,
+    email: consumed.email,
+    passwordHash: consumed.passwordHash,
+    role: consumed.role || (process.env.ADMIN_EMAIL?.toLowerCase() === consumed.email ? 'admin' : 'researcher'),
+    emailVerified: true,
+  });
+
   return res.status(201).json({
     token: jwt.sign({ sub: String(user._id) }, key, { expiresIn: '8h' }),
     user: publicUser(user),
+    message: 'Email verified and account created successfully.',
   });
 }));
+
+router.post('/auth/resend-verification', requireDatabase, heavyLimiter, wrap(async (req, res) => {
+  const { email } = z.object({
+    email: z.string().trim().email().transform((value) => value.toLowerCase()),
+  }).parse(req.body);
+
+  if (await User.exists({ email })) {
+    return res.status(409).json({ error: 'This email is already verified. Please sign in.' });
+  }
+  const pending = await PendingRegistration.findOne({ email });
+  if (!pending) {
+    return res.status(404).json({ error: 'Registration session expired. Please sign up again.' });
+  }
+
+  const cooldown = otpCooldownSeconds();
+  const elapsed = (Date.now() - new Date(pending.lastOtpSentAt).getTime()) / 1000;
+  if (elapsed < cooldown) {
+    const retryAfterSeconds = Math.ceil(cooldown - elapsed);
+    return res.status(429).json({
+      error: `Please wait ${retryAfterSeconds}s before requesting another verification code.`,
+      retryAfterSeconds,
+    });
+  }
+  if (pending.resendCount >= 5) {
+    return res.status(429).json({ error: 'Maximum resend attempts reached. Please restart registration.' });
+  }
+
+  const expiryMinutes = otpExpiryMinutes();
+  const code = String(randomInt(100000, 1000000));
+  const otpExpiresAt = new Date(Date.now() + expiryMinutes * 60 * 1000);
+
+  pending.otpHash = hashRegistrationOtp(email, code);
+  pending.otpExpiresAt = otpExpiresAt;
+  pending.otpAttempts = 0;
+  pending.resendCount += 1;
+  pending.lastOtpSentAt = new Date();
+  await pending.save();
+
+  await sendRegistrationOtpEmail({
+    to: email,
+    code,
+    recipientName: pending.name,
+    expiryMinutes,
+  });
+
+  return res.json({
+    ok: true,
+    email,
+    maskedEmail: maskEmailAddress(email),
+    expiresAt: otpExpiresAt,
+    cooldownSeconds: cooldown,
+    message: 'A new 6-digit verification code has been sent.',
+  });
+}));
+
+router.post('/auth/registration-status', requireDatabase, wrap(async (req, res) => {
+  const { email } = z.object({
+    email: z.string().trim().email().transform((value) => value.toLowerCase()),
+  }).parse(req.body);
+  const pending = await PendingRegistration.findOne({ email }).lean() as any;
+  if (!pending || new Date(pending.otpExpiresAt).getTime() <= Date.now()) {
+    return res.json({ pending: false });
+  }
+  const cooldown = otpCooldownSeconds();
+  const elapsed = (Date.now() - new Date(pending.lastOtpSentAt).getTime()) / 1000;
+  return res.json({
+    pending: true,
+    maskedEmail: maskEmailAddress(email),
+    expiresAt: pending.otpExpiresAt,
+    cooldownSeconds: Math.max(0, Math.ceil(cooldown - elapsed)),
+  });
+}));
+
 router.post('/auth/login', requireDatabase, wrap(async (req, res) => {
   const key = secret();
   if (!key || key.length < 32) return res.status(503).json({ error: 'Authentication is not configured.' });
@@ -476,6 +694,13 @@ router.post('/auth/login', requireDatabase, wrap(async (req, res) => {
   const user = await User.findOne({ email: data.email });
   if (!user || !await bcrypt.compare(data.password, user.passwordHash)) {
     return res.status(401).json({ error: 'Invalid credentials.' });
+  }
+  const rawVerification = await User.collection.findOne({ _id: user._id }, { projection: { emailVerified: 1 } });
+  if (rawVerification && rawVerification.emailVerified === false) {
+    return res.status(403).json({
+      error: 'Please verify your email address before signing in.',
+      requiresEmailVerification: true,
+    });
   }
   if (process.env.ADMIN_EMAIL?.toLowerCase() === user.email && (user as any).role !== 'admin') {
     (user as any).role = 'admin';
@@ -1218,23 +1443,16 @@ router.post('/papers', requireDatabase, authenticate, wrap(async (req, res) => {
   enqueuePaperEnrichment(String(req.userId), String(paper._id));
   return res.status(201).json({ paper, alreadySaved: false });
 }));
-router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('file'), wrap(async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Attach a PDF file.' });
-  if (req.file.mimetype !== 'application/pdf' && !req.file.originalname.toLowerCase().endsWith('.pdf')) {
-    return res.status(415).json({ error: 'Only PDF files are supported.' });
-  }
+async function extractPdfDocumentData(buffer: Buffer, originalName: string, requestedTitle?: string) {
   let parser: PDFParseType | undefined;
   try {
-    const projectId = req.body.projectId ? z.string().min(1).parse(req.body.projectId) : undefined;
-    if (projectId && !await Project.exists({ _id: projectId, ownerId: req.userId, workspaceId: req.workspaceId })) return res.status(404).json({ error: 'Project not found.' });
-
     let rawText = '';
     let totalPages = 1;
     let info: Record<string, unknown> = {};
     let metadataText = '{}';
 
     try {
-      parser = await createPdfParser(req.file.buffer);
+      parser = await createPdfParser(buffer);
       const parsed = await parser.getText();
       const pdfInfo = await parser.getInfo();
       info = (pdfInfo as unknown as { info?: Record<string, unknown>; metadata?: unknown }).info || {};
@@ -1248,38 +1466,337 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
     let extractedText = rawText;
     let ocrApplied = false;
     if (extractedText.length < 80) {
-      const ocrText = await extractScannedPdfTextWithGemini(req.file.buffer);
+      const ocrText = await extractScannedPdfTextWithGemini(buffer);
       if (ocrText.length >= 80) {
         extractedText = ocrText;
         ocrApplied = true;
       }
     }
-    if (!extractedText) {
-      return res.status(422).json({
-        error: 'No selectable text was found and automatic OCR could not extract text from this PDF. Try a smaller/clearer PDF or paste the abstract manually.',
-      });
-    }
+    if (!extractedText) return null;
+
     const metadataTitle = typeof info.Title === 'string' ? info.Title.trim() : '';
-    const title = (String(req.body.title || '').trim() || metadataTitle || req.file.originalname.replace(/\.pdf$/i, '')).slice(0, 500);
+    const title = (String(requestedTitle || '').trim() || metadataTitle || originalName.replace(/\.pdf$/i, '')).slice(0, 500);
     const metadataAuthor = typeof info.Author === 'string' ? info.Author.trim() : '';
-    const identifiers = extractPublicationIdentifiers([req.file.originalname, metadataText, extractedText].join('\n'));
-    const storePdfBinary = req.file.buffer.length <= 10 * 1024 * 1024;
-    const paper = await Paper.create({
-      title, authors: metadataAuthor ? metadataAuthor.split(/\s*;\s*/).filter(Boolean).slice(0, 100) : [],
-      source: 'PDF upload', fileName: req.file.originalname,
-      ...(Object.keys(identifiers).length ? { discoveredIdentifiers: identifiers } : {}),
-      metadataStatus: 'pending', metadataAttempts: 0,
+    const identifiers = extractPublicationIdentifiers([originalName, metadataText, extractedText].join('\n'));
+
+    return {
+      title,
+      authors: metadataAuthor ? metadataAuthor.split(/\s*;\s*/).filter(Boolean).slice(0, 100) : [],
       extractedText,
-      ...(storePdfBinary ? { pdfData: req.file.buffer } : {}),
-      hasPdf: storePdfBinary,
-      pageCount: totalPages,
-      ...(projectId ? { projectId } : {}), workspaceId: req.workspaceId, ownerId: req.userId,
-    });
-    enqueuePaperEnrichment(String(req.userId), String(paper._id));
-    return res.status(201).json({ paper, characters: extractedText.length, pages: totalPages, ocrApplied });
+      totalPages,
+      ocrApplied,
+      identifiers,
+    };
   } finally {
     if (parser) await parser.destroy().catch(() => {});
   }
+}
+
+router.post('/papers/blob/token', requireDatabase, (req, res, next) => {
+  if ((req.body as HandleUploadBody | undefined)?.type === 'blob.upload-completed') return next();
+  return authenticate(req, res, next);
+}, wrap(async (req, res) => {
+  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    return res.status(503).json({ error: 'Direct cloud PDF upload is not configured on the server.' });
+  }
+  const body = req.body as HandleUploadBody;
+  try {
+    const jsonResponse = await handleUpload({
+      body,
+      request: req,
+      token: process.env.BLOB_READ_WRITE_TOKEN,
+      onBeforeGenerateToken: async (pathname, clientPayload) => {
+        if (!pathname.toLowerCase().endsWith('.pdf')) {
+          throw new Error('Only PDF files are allowed.');
+        }
+        if (clientPayload) {
+          const parsed = JSON.parse(clientPayload) as { fileSize?: number; projectId?: string };
+          if (typeof parsed.fileSize === 'number' && parsed.fileSize > 50 * 1024 * 1024) {
+            throw new Error('PDF exceeds the 50 MB maximum upload limit.');
+          }
+          if (parsed.projectId && !await Project.exists({ _id: parsed.projectId, ownerId: req.userId, workspaceId: req.workspaceId })) {
+            throw new Error('Project not found.');
+          }
+        }
+        return {
+          allowedContentTypes: ['application/pdf'],
+          maximumSizeInBytes: 50 * 1024 * 1024,
+          addRandomSuffix: true,
+          tokenPayload: JSON.stringify({
+            userId: req.userId,
+            workspaceId: req.workspaceId,
+          }),
+        };
+      },
+      onUploadCompleted: async () => {
+        // Paper record creation and text extraction occur in /api/papers/blob/complete.
+      },
+    });
+    return res.status(200).json(jsonResponse);
+  } catch (err: any) {
+    const message = err?.message || 'Could not authorize PDF upload.';
+    const status = message.includes('allowed') || message.includes('limit') || message.includes('Project') ? 400 : 400;
+    return res.status(status).json({ error: message });
+  }
+}));
+
+const blobCompleteSchema = z.object({
+  blobUrl: z.string().url().max(2048),
+  blobPathname: z.string().min(1).max(500).optional(),
+  fileName: z.string().min(1).max(260),
+  fileSize: z.number().int().positive().max(50 * 1024 * 1024).optional(),
+  title: z.string().max(500).optional(),
+  projectId: z.string().min(1).optional(),
+});
+
+router.post('/papers/blob/complete', requireDatabase, authenticate, wrap(async (req, res) => {
+  const data = blobCompleteSchema.parse(req.body);
+  if (!isValidVercelBlobUrl(data.blobUrl)) {
+    return res.status(400).json({ error: 'Invalid Blob storage URL.' });
+  }
+  if (!data.fileName.toLowerCase().endsWith('.pdf')) {
+    await deleteBlobSafely(data.blobUrl);
+    return res.status(415).json({ error: 'Only PDF files are supported.' });
+  }
+  if (data.projectId && !await Project.exists({ _id: data.projectId, ownerId: req.userId, workspaceId: req.workspaceId })) {
+    await deleteBlobSafely(data.blobUrl);
+    return res.status(404).json({ error: 'Project not found.' });
+  }
+
+  let paperCreated = false;
+  try {
+    const buffer = await fetchPdfBufferFromUrl(data.blobUrl);
+    assertValidPdfBuffer(buffer, 50 * 1024 * 1024);
+    const extracted = await extractPdfPagesAndMetadata(buffer, data.fileName, data.title);
+    const needsAsyncOcr = extracted.isScanned || (extracted.isMixed && extracted.scannedPages.length > 0);
+
+    const paper = await Paper.create({
+      title: extracted.title,
+      authors: extracted.authors,
+      source: 'PDF upload',
+      fileName: data.fileName,
+      blobUrl: data.blobUrl,
+      blobPathname: data.blobPathname,
+      fileSize: data.fileSize ?? buffer.length,
+      processingStatus: needsAsyncOcr ? 'processing' : 'completed',
+      ...(Object.keys(extracted.identifiers).length ? { discoveredIdentifiers: extracted.identifiers } : {}),
+      metadataStatus: 'pending',
+      metadataAttempts: 0,
+      extractedText: extracted.extractedText,
+      hasPdf: true,
+      pageCount: extracted.totalPages,
+      ...(data.projectId ? { projectId: data.projectId } : {}),
+      workspaceId: req.workspaceId,
+      ownerId: req.userId,
+    });
+    paperCreated = true;
+
+    if (needsAsyncOcr) {
+      const { job } = await enqueuePaperJob({
+        userId: String(req.userId),
+        workspaceId: String(req.workspaceId),
+        paperId: String(paper._id),
+        fileId: data.blobPathname || data.blobUrl,
+        jobType: 'pdf_pipeline',
+      });
+      await ProcessingJob.updateOne(
+        { jobId: job.jobId },
+        {
+          $set: {
+            status: 'OCR_REQUIRED',
+            currentStage: 'performing_ocr',
+            progress: 35,
+            'processingMetadata.totalPages': extracted.totalPages,
+            'processingMetadata.isScanned': extracted.isScanned,
+            'processingMetadata.isMixed': extracted.isMixed,
+            'processingMetadata.scannedPages': extracted.scannedPages,
+            'processingMetadata.ocrPagesCompleted': [],
+            'processingMetadata.extractedCharacters': extracted.extractedText.length,
+          },
+        },
+      );
+      const updatedJob = await ProcessingJob.findOne({ jobId: job.jobId }).lean();
+      return res.status(202).json({
+        paper,
+        job: updatedJob,
+        ocrPending: true,
+        characters: extracted.extractedText.length,
+        pages: extracted.totalPages,
+        ocrApplied: false,
+      });
+    }
+
+    enqueuePaperEnrichment(String(req.userId), String(paper._id));
+    return res.status(201).json({
+      paper,
+      characters: extracted.extractedText.length,
+      pages: extracted.totalPages,
+      ocrApplied: false,
+    });
+  } catch (err) {
+    if (!paperCreated) await deleteBlobSafely(data.blobUrl);
+    throw err;
+  }
+}));
+
+// Durable Async Paper Analysis & Job Management Endpoints
+router.post('/papers/:paperId/analyze', requireDatabase, authenticate, userAiLimit, wrap(async (req, res) => {
+  const { paperId } = req.params;
+  if (!/^[a-f\d]{24}$/i.test(paperId)) return res.status(400).json({ error: 'Invalid paper identifier.' });
+  const paper = await Paper.findOne({ _id: paperId, ownerId: req.userId, workspaceId: req.workspaceId })
+    .select('_id blobPathname fileName extractedText abstract processingStatus')
+    .lean() as any;
+  if (!paper) return res.status(404).json({ error: 'Paper not found.' });
+
+  const body = z.object({
+    analysisPreferences: z.record(z.string(), z.unknown()).optional(),
+    idempotencyKey: z.string().max(120).optional(),
+  }).parse(req.body || {});
+
+  const { job, deduplicated } = await enqueuePaperJob({
+    userId: String(req.userId),
+    workspaceId: String(req.workspaceId),
+    paperId: String(paper._id),
+    fileId: paper.blobPathname || paper.fileName || '',
+    jobType: 'paper_analysis',
+    analysisPreferences: body.analysisPreferences as any,
+    idempotencyKey: body.idempotencyKey,
+  });
+
+  return res.status(202).json({ job, deduplicated });
+}));
+
+router.get('/papers/jobs/recover', requireDatabase, wrap(async (req, res) => {
+  const cronSecret = (process.env.CRON_SECRET || '').trim();
+  const authHeader = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+  if (!cronSecret || authHeader !== cronSecret) {
+    return res.status(401).json({ error: 'Unauthorized cron request.' });
+  }
+  const now = new Date();
+  const candidates = await ProcessingJob.find({
+    status: { $in: ACTIVE_JOB_STATUSES },
+    $and: [
+      { $or: [{ lockExpiresAt: null }, { lockExpiresAt: { $lte: now } }] },
+      { $or: [{ nextRetryAt: null }, { nextRetryAt: { $lte: now } }] },
+    ],
+  })
+    .sort({ updatedAt: 1 })
+    .limit(5)
+    .select('jobId')
+    .lean();
+
+  const processed: string[] = [];
+  for (const item of candidates) {
+    await advanceProcessingJobStep(item.jobId, 'cron-recover').catch(() => {});
+    processed.push(item.jobId);
+  }
+  return res.json({ recovered: processed.length, jobIds: processed });
+}));
+
+router.get('/papers/:paperId/jobs/active', requireDatabase, authenticate, wrap(async (req, res) => {
+  const { paperId } = req.params;
+  if (!/^[a-f\d]{24}$/i.test(paperId)) return res.status(400).json({ error: 'Invalid paper identifier.' });
+  const job = await ProcessingJob.findOne({
+    userId: req.userId,
+    workspaceId: req.workspaceId,
+    paperId,
+    status: { $in: [...ACTIVE_JOB_STATUSES, 'FAILED'] },
+  })
+    .sort({ createdAt: -1 })
+    .lean();
+  return res.json({ job: job || null });
+}));
+
+router.get('/papers/jobs/:jobId', requireDatabase, authenticate, wrap(async (req, res) => {
+  const job = await ProcessingJob.findOne({
+    jobId: req.params.jobId,
+    userId: req.userId,
+    workspaceId: req.workspaceId,
+  }).lean() as any;
+  if (!job) return res.status(404).json({ error: 'Processing job not found.' });
+
+  let analysis = null;
+  if (job.status === 'COMPLETED' && job.processingMetadata?.analysisId) {
+    analysis = await Analysis.findOne({
+      _id: job.processingMetadata.analysisId,
+      ownerId: req.userId,
+      workspaceId: req.workspaceId,
+    }).lean();
+  }
+  return res.json({ job, ...(analysis ? { analysis } : {}) });
+}));
+
+router.post('/papers/jobs/:jobId/step', requireDatabase, authenticate, wrap(async (req, res) => {
+  const existing = await ProcessingJob.findOne({
+    jobId: req.params.jobId,
+    userId: req.userId,
+    workspaceId: req.workspaceId,
+  }).lean() as any;
+  if (!existing) return res.status(404).json({ error: 'Processing job not found.' });
+
+  const job = await advanceProcessingJobStep(req.params.jobId, String(req.headers['x-request-id'] || ''));
+  let analysis = null;
+  if (job?.status === 'COMPLETED' && job?.processingMetadata?.analysisId) {
+    analysis = await Analysis.findOne({
+      _id: job.processingMetadata.analysisId,
+      ownerId: req.userId,
+      workspaceId: req.workspaceId,
+    }).lean();
+  }
+  return res.json({ job, ...(analysis ? { analysis } : {}) });
+}));
+
+router.post('/papers/jobs/:jobId/process', requireDatabase, wrap(async (req, res) => {
+  const workerSecret = (process.env.CRON_SECRET || process.env.WORKER_SECRET || '').trim();
+  const provided = String(req.headers['x-worker-secret'] || req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+  const hasQStashSig = Boolean(req.headers['upstash-signature'] && process.env.QSTASH_CURRENT_SIGNING_KEY);
+  if (!hasQStashSig && (!workerSecret || provided !== workerSecret)) {
+    return res.status(401).json({ error: 'Unauthorized worker invocation.' });
+  }
+  const job = await advanceProcessingJobStep(req.params.jobId, 'worker');
+  return res.json({ job });
+}));
+
+router.post('/papers/jobs/:jobId/retry', requireDatabase, authenticate, wrap(async (req, res) => {
+  const job = await retryProcessingJob(req.params.jobId, String(req.userId), String(req.workspaceId));
+  return res.status(202).json({ job });
+}));
+
+router.post('/papers/jobs/:jobId/cancel', requireDatabase, authenticate, wrap(async (req, res) => {
+  const job = await cancelProcessingJob(req.params.jobId, String(req.userId), String(req.workspaceId));
+  return res.json({ job });
+}));
+
+router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('file'), wrap(async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Attach a PDF file.' });
+  if (req.file.mimetype !== 'application/pdf' && !req.file.originalname.toLowerCase().endsWith('.pdf')) {
+    return res.status(415).json({ error: 'Only PDF files are supported.' });
+  }
+  const projectId = req.body.projectId ? z.string().min(1).parse(req.body.projectId) : undefined;
+  if (projectId && !await Project.exists({ _id: projectId, ownerId: req.userId, workspaceId: req.workspaceId })) return res.status(404).json({ error: 'Project not found.' });
+
+  const extracted = await extractPdfDocumentData(req.file.buffer, req.file.originalname, req.body.title);
+  if (!extracted) {
+    return res.status(422).json({
+      error: 'No selectable text was found and automatic OCR could not extract text from this PDF. Try a smaller/clearer PDF or paste the abstract manually.',
+    });
+  }
+  const storePdfBinary = req.file.buffer.length <= 10 * 1024 * 1024;
+  const paper = await Paper.create({
+    title: extracted.title, authors: extracted.authors,
+    source: 'PDF upload', fileName: req.file.originalname,
+    fileSize: req.file.buffer.length,
+    processingStatus: 'completed',
+    ...(Object.keys(extracted.identifiers).length ? { discoveredIdentifiers: extracted.identifiers } : {}),
+    metadataStatus: 'pending', metadataAttempts: 0,
+    extractedText: extracted.extractedText,
+    ...(storePdfBinary ? { pdfData: req.file.buffer } : {}),
+    hasPdf: storePdfBinary,
+    pageCount: extracted.totalPages,
+    ...(projectId ? { projectId } : {}), workspaceId: req.workspaceId, ownerId: req.userId,
+  });
+  enqueuePaperEnrichment(String(req.userId), String(paper._id));
+  return res.status(201).json({ paper, characters: extracted.extractedText.length, pages: extracted.totalPages, ocrApplied: extracted.ocrApplied });
 }));
 router.get('/papers', requireDatabase, authenticate, wrap(async (req, res) =>
   res.json({ items: await Paper.find({ ownerId: req.userId, workspaceId: req.workspaceId }).sort({ createdAt: -1 }).limit(100) })));
@@ -1287,6 +1804,7 @@ router.delete('/papers/:id', requireDatabase, authenticate, wrap(async (req, res
   const paper = await Paper.findOneAndDelete({ _id: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId });
   if (!paper) return res.status(404).json({ error: 'Paper not found.' });
   await Promise.all([
+    deleteBlobSafely((paper as any).blobUrl),
     Analysis.deleteMany({ paperId: paper._id, ownerId: req.userId, workspaceId: req.workspaceId }),
     AiFeatureResult.deleteMany({ paperId: paper._id, ownerId: req.userId, workspaceId: req.workspaceId }),
     Question.updateMany({ ownerId: req.userId, workspaceId: req.workspaceId }, { $pull: { supportingPaperIds: String(paper._id) } }),

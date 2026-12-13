@@ -43,8 +43,12 @@ export async function connectDB(
         // Keep application data out of MongoDB's implicit `test` database when
         // the URI does not include a database path.
         dbName: process.env.MONGODB_DATABASE || 'ResearchLens',
-        serverSelectionTimeoutMS: 15000,
-        connectTimeoutMS: 15000,
+        maxPoolSize: Math.max(2, Number(process.env.MONGODB_MAX_POOL_SIZE) || 10),
+        minPoolSize: 1,
+        maxIdleTimeMS: 30_000,
+        socketTimeoutMS: 45_000,
+        serverSelectionTimeoutMS: 15_000,
+        connectTimeoutMS: 15_000,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

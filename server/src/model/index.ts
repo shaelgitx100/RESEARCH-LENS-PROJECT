@@ -5,6 +5,7 @@ const userSchema = new Schema({
   email: { type: String, required: true, unique: true, lowercase: true },
   passwordHash: { type: String, required: true },
   role: { type: String, enum: ['student', 'researcher', 'supervisor', 'admin'], default: 'researcher' },
+  emailVerified: { type: Boolean, default: false },
   institution: { type: String, maxlength: 160, default: '' },
   bio: { type: String, maxlength: 1000, default: '' },
   preferences: { type: Schema.Types.Mixed, default: { theme: 'dark', notifications: {} } },

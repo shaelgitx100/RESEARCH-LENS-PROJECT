@@ -19,6 +19,23 @@ export type GeminiModelHealth = Omit<ModelHealth, 'cooldownUntil'> & {
 
 const health = new Map<string, ModelHealth>();
 const retryableStatuses = new Set([429, 500, 502, 503, 504]);
+const MAX_CONCURRENT_GEMINI = Math.max(1, Number(process.env.GEMINI_MAX_CONCURRENCY) || 3);
+let activeGeminiRequests = 0;
+const geminiWaiters: Array<() => void> = [];
+
+async function withGeminiConcurrency<T>(fn: () => Promise<T>): Promise<T> {
+  if (activeGeminiRequests >= MAX_CONCURRENT_GEMINI) {
+    await new Promise<void>((resolve) => geminiWaiters.push(resolve));
+  }
+  activeGeminiRequests += 1;
+  try {
+    return await fn();
+  } finally {
+    activeGeminiRequests = Math.max(0, activeGeminiRequests - 1);
+    const next = geminiWaiters.shift();
+    if (next) next();
+  }
+}
 
 export function geminiErrorStatus(error: unknown): number | undefined {
   if (!error || typeof error !== 'object') return undefined;
@@ -54,33 +71,39 @@ function modelOrder(priority = env.geminiModels): string[] {
   return [...available, ...configured.filter((model) => !available.includes(model))];
 }
 
-/** Retry transient provider errors with exponential backoff, then fail over by configured priority. */
+/** Retry transient provider errors with exponential backoff + jitter, then fail over by configured priority. */
 export async function generateWithGeminiFallback<T>(
   request: (model: string) => Promise<T>,
-  options: { retryAttempts?: number; baseDelayMs?: number; cooldownMs?: number; modelPriority?: string[] } = {},
+  options: { retryAttempts?: number; baseDelayMs?: number; cooldownMs?: number; maxBudgetMs?: number; modelPriority?: string[] } = {},
 ): Promise<{ result: T; model: string }> {
   const attempts = options.retryAttempts ?? env.geminiRetryAttempts;
   const baseDelayMs = options.baseDelayMs ?? env.geminiRetryBaseDelayMs;
   const cooldownMs = options.cooldownMs ?? env.geminiModelCooldownMs;
+  const startedAt = Date.now();
   const models = modelOrder(options.modelPriority);
   if (!models.length) throw new Error('No Gemini models are configured. Set GEMINI_MODELS or GEMINI_MODEL.');
 
   let lastError: unknown;
   for (let modelIndex = 0; modelIndex < models.length; modelIndex += 1) {
+    if (options.maxBudgetMs !== undefined && Date.now() - startedAt >= options.maxBudgetMs - 1000) {
+      break;
+    }
     const model = models[modelIndex];
     const state = stateFor(model);
     if (model !== models[0]) console.warn('Gemini model fallback selected.', { from: models[0], to: model });
 
     let modelAttempt = 0;
     try {
-      const result = await retryWithBackoff(() => {
+      const remainingBudget = options.maxBudgetMs !== undefined ? Math.max(1_000, options.maxBudgetMs - (Date.now() - startedAt)) : undefined;
+      const result = await retryWithBackoff(() => withGeminiConcurrency(() => {
         modelAttempt += 1;
         state.requests += 1;
         console.info('Gemini model selected.', { model, attempt: modelAttempt, priority: modelIndex + 1 });
         return request(model);
-      }, {
+      }), {
         attempts,
         baseDelayMs,
+        maxBudgetMs: remainingBudget,
         shouldRetry: (error) => retryableStatuses.has(geminiErrorStatus(error) ?? 0),
         onFailure: (error) => {
           state.failures += 1;

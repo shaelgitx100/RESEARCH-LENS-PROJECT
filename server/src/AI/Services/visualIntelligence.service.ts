@@ -53,6 +53,65 @@ function emptyVisualAnalysis(reason: string): VisualAnalysisResult {
 }
 
 /**
+ * Perform bounded page-level Gemini multimodal OCR for specific page numbers.
+ * Preserves [Page N] markers and respects an explicit AbortSignal timeout.
+ */
+export async function extractPagesOcrWithGemini(
+  pdfBuffer: Buffer,
+  pageNumbers: number[],
+  timeoutMs = 28_000,
+): Promise<string> {
+  if (!pdfBuffer || pdfBuffer.length === 0 || !pageNumbers.length) return '';
+  const uniquePages = [...new Set(pageNumbers.filter((p) => Number.isInteger(p) && p >= 1))].slice(0, 6);
+  if (!uniquePages.length) return '';
+
+  const parts: Array<Record<string, unknown>> = [
+    {
+      text: 'Perform accurate verbatim OCR transcription of these academic paper pages. Output only the extracted plain text in natural reading order, keeping each [Page N] marker before its page text and preserving headings, paragraphs, abstracts, and table values. Do not summarize or invent text.',
+    },
+  ];
+
+  let usedImages = false;
+  let parser: Awaited<ReturnType<typeof createPdfParser>> | undefined;
+  try {
+    parser = await createPdfParser(pdfBuffer);
+    const shots = await parser.getScreenshot({ partial: uniquePages, desiredWidth: 1000, imageDataUrl: true });
+    for (const shot of shots.pages) {
+      if (!shot.dataUrl) continue;
+      const { mimeType, base64 } = parseDataUrl(shot.dataUrl);
+      parts.push({ text: `[Page ${shot.pageNumber}]` });
+      parts.push({ inlineData: { mimeType, data: base64 } });
+      usedImages = true;
+    }
+  } catch {
+    usedImages = false;
+  } finally {
+    if (parser) await parser.destroy().catch(() => {});
+  }
+
+  if (!usedImages) {
+    if (pdfBuffer.length > 8 * 1024 * 1024) return '';
+    parts.push({ inlineData: { mimeType: 'application/pdf', data: pdfBuffer.toString('base64') } });
+  }
+
+  const { result: response } = await generateWithGeminiFallback(
+    (selectedModel) =>
+      getGeminiClient().models.generateContent({
+        model: selectedModel,
+        contents: parts as any,
+        config: {
+          temperature: 0.1,
+          maxOutputTokens: 8192,
+          abortSignal: AbortSignal.timeout(timeoutMs),
+        },
+      }),
+    { retryAttempts: 2, baseDelayMs: 300, maxBudgetMs: timeoutMs },
+  );
+
+  return (response.text || '').trim().slice(0, 200_000);
+}
+
+/**
  * Perform Gemini multimodal OCR on scanned PDFs that lack a selectable text layer.
  * Uses rendered page PNGs (or direct PDF inlineData fallback) so scanned papers can be analyzed.
  */
