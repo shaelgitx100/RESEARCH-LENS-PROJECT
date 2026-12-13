@@ -1,7 +1,7 @@
 import mongoose, { Schema, type Model } from 'mongoose';
 
 const reviewSchema = new Schema({
-  userId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+ userId: { type: Schema.Types.ObjectId, ref: 'User' },
   guestKeyHash: { type: String, select: false },
   displayName: { type: String, required: true, trim: true, maxlength: 80 },
   rating: { type: Number, required: true, min: 1, max: 6, validate: Number.isInteger },
