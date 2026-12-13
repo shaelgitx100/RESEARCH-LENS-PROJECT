@@ -88,8 +88,20 @@ export default function HeroSection({ onStartResearching, onRateProject }: HeroS
 
       <div className="rl-hero-mid-layer" aria-hidden="true">
         <svg className="rl-hero-constellation" viewBox="0 0 1200 620" fill="none" preserveAspectRatio="xMidYMid slice">
-          <path d="M 110 140 L 320 95 L 540 190 L 790 110 L 1060 175" stroke="rgba(102, 139, 255, 0.16)" strokeWidth="1" />
-          <path d="M 220 460 L 470 390 L 720 470 L 980 350" stroke="rgba(53, 198, 189, 0.14)" strokeWidth="1" />
+          <defs>
+            <filter id="rl-constellation-node-glow" x="-250%" y="-250%" width="600%" height="600%">
+              <feGaussianBlur stdDeviation="3.2" result="blur" />
+              <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+            </filter>
+          </defs>
+          <path id="rl-constellation-path-1" d="M 110 140 L 320 95 L 540 190 L 790 110 L 1060 175" stroke="rgba(102, 139, 255, 0.22)" strokeWidth="1" />
+          <path id="rl-constellation-path-2" d="M 220 460 L 470 390 L 720 470 L 980 350" stroke="rgba(53, 198, 189, 0.2)" strokeWidth="1" />
+          {!reducedMotion && <g className="rl-constellation-travelers" aria-hidden="true">
+            <circle r="4.2" fill="#b8c5ff" filter="url(#rl-constellation-node-glow)"><animateMotion dur="9s" repeatCount="indefinite"><mpath href="#rl-constellation-path-1" /></animateMotion></circle>
+            <circle r="2.8" fill="#7edcff" filter="url(#rl-constellation-node-glow)"><animateMotion dur="9s" begin="-4.5s" repeatCount="indefinite"><mpath href="#rl-constellation-path-1" /></animateMotion></circle>
+            <circle r="4" fill="#8cefe4" filter="url(#rl-constellation-node-glow)"><animateMotion dur="8s" repeatCount="indefinite"><mpath href="#rl-constellation-path-2" /></animateMotion></circle>
+            <circle r="2.7" fill="#9ab8ff" filter="url(#rl-constellation-node-glow)"><animateMotion dur="8s" begin="-4s" repeatCount="indefinite"><mpath href="#rl-constellation-path-2" /></animateMotion></circle>
+          </g>}
           <circle cx="320" cy="95" r="3" fill="rgba(169, 184, 255, 0.35)" />
           <circle cx="540" cy="190" r="3.5" fill="rgba(53, 198, 189, 0.4)" />
           <circle cx="790" cy="110" r="3" fill="rgba(102, 139, 255, 0.4)" />
@@ -177,7 +189,7 @@ export default function HeroSection({ onStartResearching, onRateProject }: HeroS
               whileTap={reducedMotion ? undefined : { scale: 0.975 }}
               transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
             >
-              <Star size={15} fill="currentColor"/> Rate My Project
+              <Star className="rl-rate-star" size={15} fill="currentColor" aria-hidden="true"/> Rate My Project
             </motion.button>
           </motion.div>
 
