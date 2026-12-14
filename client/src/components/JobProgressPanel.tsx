@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Loader2, RefreshCw } from 'lucide-react';
 import {
   PIPELINE_STAGES,
   stageDisplayLabel,
@@ -10,10 +10,9 @@ import {
 interface JobProgressPanelProps {
   job: ProcessingJobRecord | null;
   onRetry?: () => void;
-  onCancel?: () => void;
 }
 
-export default function JobProgressPanel({ job, onRetry, onCancel }: JobProgressPanelProps) {
+export default function JobProgressPanel({ job, onRetry }: JobProgressPanelProps) {
   if (!job) return null;
 
   const isFailed = job.status === 'FAILED';
@@ -58,15 +57,10 @@ export default function JobProgressPanel({ job, onRetry, onCancel }: JobProgress
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="paper-process-actions">
           {isFailed && onRetry && (
             <button type="button" className="button secondary" style={{ padding: '6px 12px', fontSize: 12 }} onClick={onRetry}>
               <RefreshCw size={13} /> Retry from last stage
-            </button>
-          )}
-          {isActive && onCancel && (
-            <button type="button" className="button secondary" style={{ padding: '6px 12px', fontSize: 12 }} onClick={onCancel}>
-              <X size={13} /> Cancel
             </button>
           )}
         </div>
