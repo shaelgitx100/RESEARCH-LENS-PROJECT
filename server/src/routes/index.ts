@@ -85,6 +85,14 @@ const requireAdmin = async (req: Request, res: Response, next: NextFunction) => 
 };
 const wrap = (handler: AsyncRoute) => (req: Request, res: Response, next: NextFunction) =>
   Promise.resolve(handler(req as AuthRequest, res)).catch(next);
+// PDFs are stored on the paper document for background extraction, but must
+// never be serialized into the upload API response (which can exceed Vercel's
+// serverless response limit even though the upload itself succeeded).
+const paperUploadResponse = (paper: any) => {
+  const response = typeof paper?.toObject === 'function' ? paper.toObject() : { ...paper };
+  delete response.pdfData;
+  return response;
+};
 const workspaceNotificationTypes = ['paperAnalyzed', 'gapIdentified', 'reportGenerated', 'projectUpdated', 'libraryUpdated', 'importFailed'] as const;
 router.get('/notifications', requireDatabase, authenticate, wrap(async (req, res) => {
   const [items, unread] = await Promise.all([
@@ -1639,7 +1647,7 @@ router.post('/papers/upload/finalize', requireDatabase, authenticate, wrap(async
     jobType: 'pdf_pipeline',
   });
   return res.status(202).json({
-    paper,
+    paper: paperUploadResponse(paper),
     job,
     ocrPending: true,
     extractionPending: true,
@@ -1840,7 +1848,7 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
     fileId: req.file.originalname,
     jobType: 'pdf_pipeline',
   });
-  return res.status(202).json({ paper, job, ocrPending: true, extractionPending: true, characters: 0, pages: 1, ocrApplied: false });
+  return res.status(202).json({ paper: paperUploadResponse(paper), job, ocrPending: true, extractionPending: true, characters: 0, pages: 1, ocrApplied: false });
 }));
 router.get('/papers', requireDatabase, authenticate, wrap(async (req, res) => {
   const items = await Paper.find({ ownerId: req.userId, workspaceId: req.workspaceId })
