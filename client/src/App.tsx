@@ -15,6 +15,7 @@ const PrivacyPolicyPage = React.lazy(() => import('./components/landing/PrivacyP
 const TermsOfServicePage = React.lazy(() => import('./components/landing/TermsOfServicePage'));
 const SideTopographicBackground = React.lazy(() => import('./components/SideTopographicBackground'));
 import PaperAnalysisResult from './components/PaperAnalysisResult';
+import StartupLoader from './components/StartupLoader';
 import EmailOtpVerification from './components/EmailOtpVerification';
 import PdfUploadDropzone from './components/PdfUploadDropzone';
 import JobProgressPanel from './components/JobProgressPanel';
@@ -178,7 +179,7 @@ export default function App(){
   }
   if(unauthView==='landing'){
    return(
-    <Suspense fallback={<div className="auth-shell" style={{color:'#9AA8BC'}}>Loading ResearchLens…</div>}>
+    <Suspense fallback={<StartupLoader />}>
      <PublicLandingPage onSignIn={()=>navigateUnauth('login')} onGetStarted={()=>navigateUnauth('register')} onPrivacyPolicy={()=>navigateUnauth('privacy')} onTermsOfService={()=>navigateUnauth('terms')}/>
     </Suspense>
    );
