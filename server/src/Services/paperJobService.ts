@@ -161,7 +161,7 @@ export async function advanceProcessingJobStep(jobId: string, requestId?: string
       _id: locked.paperId,
       ownerId: locked.userId,
       workspaceId: locked.workspaceId,
-    }).select('+pdfData blobUrl blobPathname fileName title authors abstract publicationYear venue extractedText pageCount processingStatus');
+    }).select('+pdfData blobUrl blobPathname uploadId ownerId fileName title authors abstract publicationYear venue extractedText pageCount processingStatus');
 
     if (!paper) {
       throw new PipelineError(404, 'JOB_PROCESSING_ERROR', 'Associated paper record was not found.');
@@ -174,7 +174,7 @@ export async function advanceProcessingJobStep(jobId: string, requestId?: string
       (locked.status === 'UPLOADED' || locked.status === 'QUEUED') &&
       (locked.jobType === 'pdf_pipeline' || !(paper.extractedText && paper.extractedText.trim().length >= 80))
     ) {
-      if (paper.blobUrl || (paper as any).pdfData) {
+      if (paper.blobUrl || (paper as any).pdfData || (paper as any).uploadId) {
         locked.status = 'EXTRACTING';
         locked.currentStage = 'extracting_text';
         locked.progress = 25;

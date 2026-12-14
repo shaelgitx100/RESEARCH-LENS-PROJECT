@@ -38,11 +38,18 @@ function toPaperRecord(w: Work): PaperRecord {
   };
 }
 
-export async function searchRecentOpenAlex(fromDate: string, toDate: string, perPage: number) {
+export async function searchRecentOpenAlex(
+  fromDate: string,
+  toDate: string,
+  perPage: number,
+  page = 1,
+  sortMode: 'recent' | 'top' = 'recent',
+) {
   const url = new URL('https://api.openalex.org/works');
   url.searchParams.set('filter', `from_publication_date:${fromDate},to_publication_date:${toDate}`);
-  url.searchParams.set('sort', 'publication_date:desc');
+  url.searchParams.set('sort', sortMode === 'top' ? 'cited_by_count:desc,publication_date:desc' : 'publication_date:desc');
   url.searchParams.set('per-page', String(perPage));
+  url.searchParams.set('page', String(Math.max(1, page)));
   const data = await getJson<OpenAlexResponse>(url.toString());
   return {
     results: (data.results || []).map(toPaperRecord),

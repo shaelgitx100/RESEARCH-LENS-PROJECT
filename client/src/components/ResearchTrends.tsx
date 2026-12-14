@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { ArrowDownWideNarrow, ArrowUpRight, BookmarkPlus, Check, Compass, Download, LoaderCircle, RefreshCw, TrendingUp } from 'lucide-react';
+import { ArrowDownWideNarrow, ArrowUpRight, BookmarkPlus, Check, Compass, Download, LoaderCircle, RefreshCw, Sparkles, TrendingUp } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import './research-trends.css';
 
@@ -16,6 +16,7 @@ type TrendPaper = {
   externalId?: string;
   citationCount?: number | null;
   openAccess?: boolean;
+  source?: string;
 };
 
 type TrendResponse = {
@@ -27,6 +28,8 @@ type TrendResponse = {
   yearlyCounts: { year: number; count: number }[];
   papers: TrendPaper[];
   notes: string[];
+  sources: string[];
+  scholarSearchUrl: string;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -50,7 +53,10 @@ function isTrendResponse(value: unknown): value is TrendResponse {
       && (paper.keywords === undefined || (Array.isArray(paper.keywords) && paper.keywords.every((keyword) => typeof keyword === 'string')))
       && (paper.citationCount === undefined || paper.citationCount === null || typeof paper.citationCount === 'number'))
     && Array.isArray(value.notes)
-    && value.notes.every((note) => typeof note === 'string');
+    && value.notes.every((note) => typeof note === 'string')
+    && Array.isArray(value.sources)
+    && value.sources.every((source) => typeof source === 'string')
+    && typeof value.scholarSearchUrl === 'string';
 }
 
 export default function ResearchTrends({ projectTitle, onDiscover, onSavePaper, onDownloadPdf, isPdfDownloadable, downloadingPdfKey = '' }: {
@@ -66,7 +72,10 @@ export default function ResearchTrends({ projectTitle, onDiscover, onSavePaper, 
   const [fromYear, setFromYear] = useState(String(currentYear - 5));
   const [toYear, setToYear] = useState(String(currentYear));
   const [result, setResult] = useState<TrendResponse | null>(null);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState('');
   const [refreshedAt, setRefreshedAt] = useState('');
   const [selectedTopic, setSelectedTopic] = useState('');
@@ -76,6 +85,7 @@ export default function ResearchTrends({ projectTitle, onDiscover, onSavePaper, 
 
   const savePaper = async (paper: TrendPaper) => {
     const key = paper.externalId || paper.DOI || paper.title;
+    if (savingPaperKey === key || savedPaperKeys.has(key)) return;
     setSavingPaperKey(key);
     setSaveError('');
     try {
@@ -128,8 +138,10 @@ export default function ResearchTrends({ projectTitle, onDiscover, onSavePaper, 
     setLoading(true);
     setError('');
     setSelectedTopic('');
+    setPage(1);
+    setHasMore(true);
     try {
-      const params = new URLSearchParams({ q: query.trim(), yearFrom: String(from), yearTo: String(to) });
+      const params = new URLSearchParams({ q: query.trim(), yearFrom: String(from), yearTo: String(to), page: '1' });
       const response = await fetch(`/api/papers/trends?${params}`);
       const body = await response.text();
       const data: unknown = body ? JSON.parse(body) : null;
@@ -149,6 +161,52 @@ export default function ResearchTrends({ projectTitle, onDiscover, onSavePaper, 
     }
   };
 
+  const loadMoreTrendPapers = async () => {
+    if (!result || loading || loadingMore || !hasMore) return;
+    const nextPage = page + 1;
+    setLoadingMore(true);
+    setError('');
+    try {
+      const params = new URLSearchParams({
+        q: result.query || query.trim(),
+        yearFrom: String(result.yearFrom),
+        yearTo: String(result.yearTo),
+        page: String(nextPage),
+      });
+      const response = await fetch(`/api/papers/trends?${params}`);
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data?.error || `Could not load more top papers (${response.status}).`);
+      }
+      const incoming = Array.isArray(data?.papers) ? (data.papers as TrendPaper[]) : [];
+      if (!incoming.length) {
+        setHasMore(false);
+        return;
+      }
+      setResult((current) => {
+        if (!current) return current;
+        const keyOf = (p: TrendPaper) => (p.DOI || p.externalId || p.title).toLowerCase();
+        const seen = new Set(current.papers.map(keyOf));
+        const fresh = incoming.filter((p) => {
+          const k = keyOf(p);
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        });
+        return {
+          ...current,
+          papers: [...current.papers, ...fresh].sort((a, b) => (b.citationCount ?? -1) - (a.citationCount ?? -1)),
+        };
+      });
+      setPage(nextPage);
+      setHasMore(data?.hasMore !== false && nextPage < 20);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load more top trend papers.');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   return (
     <div className="research-trends">
       <section className="panel trends-overview">
@@ -158,7 +216,7 @@ export default function ResearchTrends({ projectTitle, onDiscover, onSavePaper, 
             <h2>{projectTitle || 'Research trends'}</h2>
             <p>Explore publication volume and highly cited papers for a research topic across a year range.</p>
           </div>
-          <div className="trends-total"><TrendingUp size={17}/><strong>{result?.total.toLocaleString() || '—'}</strong><span>matching works</span></div>
+          <div className="trends-total"><TrendingUp size={17}/><strong>{result?.total.toLocaleString() || '—'}</strong><span>OpenAlex matches</span></div>
         </div>
 
         <form className="trends-filters" onSubmit={(event) => void runSearch(event)}>
@@ -169,16 +227,20 @@ export default function ResearchTrends({ projectTitle, onDiscover, onSavePaper, 
         </form>
 
         <div className="trends-live-note" role="status">
-          <span className="trends-live-dot"/><strong>Live OpenAlex lookup</strong>
+          <span className="trends-live-dot"/><strong>Federated live search</strong>
           {refreshedAt && <span>Updated {refreshedAt}</span>}
-          <span>Citations are cumulative provider counts, not real-time citation velocity.</span>
+          <span>OpenAlex · Semantic Scholar · Crossref · arXiv · PubMed · CORE · DOAJ</span>
         </div>
         {(error || saveError) && <div className="trends-error" role="alert">{error || saveError}</div>}
 
         {result && <>
+          <div className="trends-source-list" aria-label="Sources that returned results">
+            <span>Sources with results:</span>{result.sources.map((source) => <span className="trends-source-chip" key={source}>{source}</span>)}
+            <a href={result.scholarSearchUrl} target="_blank" rel="noreferrer">Search Google Scholar <ArrowUpRight size={12}/></a>
+          </div>
           <div className="trends-section-head">
             <div><div className="section-kicker">PUBLICATION ACTIVITY</div><h3>Works published each year</h3></div>
-            <span>{result.yearFrom.toLocaleString()}–{result.yearTo.toLocaleString()} · {result.total.toLocaleString()} works</span>
+              <span>{result.yearFrom.toLocaleString()}–{result.yearTo.toLocaleString()} · {result.total.toLocaleString()} OpenAlex works</span>
           </div>
           {chartData.length ? (
             <div className="trends-chart" aria-label="Interactive spline chart of OpenAlex publication counts by year">
@@ -203,7 +265,7 @@ export default function ResearchTrends({ projectTitle, onDiscover, onSavePaper, 
           <div className="trends-results">
             <div className="trends-results-heading">
               <div><div className="section-kicker">MOST CITED IN THIS YEAR RANGE</div><h3>{selectedTopic || 'Highly cited matching papers'}</h3></div>
-              <span>{visiblePapers.length} shown · up to 25</span>
+              <span>{visiblePapers.length} shown · top cited</span>
             </div>
             {visiblePapers.length ? <div className="trends-paper-list">{visiblePapers.map((paper, index) => {
               const href = paper.publicationUrl || (paper.DOI ? `https://doi.org/${paper.DOI}` : '');
@@ -212,13 +274,13 @@ export default function ResearchTrends({ projectTitle, onDiscover, onSavePaper, 
                 ? isPdfDownloadable(paper)
                 : (typeof paper.pdfDownloadable === 'boolean' ? paper.pdfDownloadable : Boolean(paper.pdfUrl));
               return <article className="trends-paper" key={`${paper.DOI || paper.title}-${index}`}>
-                <span className="trends-rank">{String(index + 1).padStart(2, '0')}</span>
+                    <span className="trends-rank">{String(index + 1).padStart(2, '0')}</span>
                 <div className="trends-paper-copy">
                   <div className="result-meta-row">
                     <strong>{paper.title}</strong>
                     <span className={`pdf-status-badge ${downloadable ? 'is-available' : 'is-unavailable'}`}><i className="pdf-status-dot" aria-hidden="true"/>{downloadable ? 'Download available' : 'Not available for download'}</span>
                   </div>
-                  <p>{paper.authors?.slice(0, 5).join(', ') || 'Authors unavailable'} · {paper.publicationYear || 'Year unavailable'}{paper.venue ? ` · ${paper.venue}` : ''}</p>
+                    <p>{paper.authors?.slice(0, 5).join(', ') || 'Authors unavailable'} · {paper.publicationYear || 'Year unavailable'}{paper.venue ? ` · ${paper.venue}` : ''}{paper.source ? ` · ${paper.source}` : ''}</p>
                   {paper.keywords?.length ? <div className="trends-paper-topics">{paper.keywords.slice(0, 4).map((topic) => <span key={topic}>{topic}</span>)}</div> : null}
                 </div>
                 <div className="trends-citations"><ArrowDownWideNarrow size={14}/><strong>{paper.citationCount?.toLocaleString() ?? '—'}</strong><small>citations</small></div>
@@ -233,11 +295,35 @@ export default function ResearchTrends({ projectTitle, onDiscover, onSavePaper, 
                 {href && <a className="trends-paper-link" href={href} target="_blank" rel="noreferrer" aria-label={`Open ${paper.title}`}><ArrowUpRight size={15}/></a>}
               </article>;
             })}</div> : <p className="trends-no-papers">No matching papers for this topic filter.</p>}
-            <small className="trends-ranking-note">Ranked by cumulative citation counts reported by OpenAlex. Counts vary by provider and publication age.</small>
+            <small className="trends-ranking-note">Ranked by available provider citation counts. Citation coverage and counts vary across sources and publication age; the yearly activity chart is OpenAlex-only.</small>
+            {visiblePapers.length > 0 && hasMore && (
+              <div className="discovery-load-more-wrap" style={{ marginTop: 22 }}>
+                <span className="discovery-load-more-meta">
+                  Showing {visiblePapers.length.toLocaleString()} top cited papers
+                </span>
+                <button
+                  type="button"
+                  className={`discovery-refresh-btn${loadingMore ? ' is-loading' : ''}`}
+                  onClick={() => void loadMoreTrendPapers()}
+                  disabled={loadingMore}
+                >
+                  <span className="discovery-refresh-aura" aria-hidden="true" />
+                  <span className="discovery-refresh-inner">
+                    <span className="discovery-refresh-icon-wrap" aria-hidden="true">
+                      <RefreshCw size={16} />
+                    </span>
+                    <span className="discovery-refresh-label">
+                      {loadingMore ? 'Finding more top papers…' : 'Generate More Top Papers'}
+                    </span>
+                    <Sparkles size={14} className="discovery-refresh-spark" aria-hidden="true" />
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         </>}
 
-        {!result && !loading && <div className="trends-no-years"><h3>Choose a topic and year range</h3><p>Run a live OpenAlex lookup to chart publication activity and rank the most-cited matching papers.</p><button type="button" className="button primary" onClick={onDiscover}><Compass size={15}/> Discover papers</button></div>}
+        {!result && !loading && <div className="trends-no-years"><h3>Choose a topic and year range</h3><p>Search papers across connected scholarly indexes and chart OpenAlex publication activity.</p><button type="button" className="button primary" onClick={onDiscover}><Compass size={15}/> Discover papers</button></div>}
       </section>
     </div>
   );

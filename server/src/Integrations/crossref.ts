@@ -46,12 +46,19 @@ const toRecord = (w: Work): PaperRecord => {
     referencedWorks: (w.reference || []).map((r) => r.DOI || '').filter(Boolean),
   };
 };
-export async function searchRecentCrossref(fromDate: string, toDate: string, perPage: number) {
+export async function searchRecentCrossref(
+  fromDate: string,
+  toDate: string,
+  perPage: number,
+  page = 1,
+  sortMode: 'recent' | 'top' = 'recent',
+) {
   const url = new URL('https://api.crossref.org/works');
   url.searchParams.set('filter', `from-pub-date:${fromDate},until-pub-date:${toDate}`);
-  url.searchParams.set('sort', 'published');
+  url.searchParams.set('sort', sortMode === 'top' ? 'is-referenced-by-count' : 'published');
   url.searchParams.set('order', 'desc');
   url.searchParams.set('rows', String(perPage));
+  url.searchParams.set('offset', String(Math.max(0, (page - 1) * perPage)));
   const data = await getJson<{ message?: { items?: Work[]; 'total-results'?: number } }>(url.toString());
   return {
     results: (data.message?.items || []).map(toRecord),

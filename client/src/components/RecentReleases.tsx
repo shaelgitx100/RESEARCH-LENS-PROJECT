@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Bookmark, Check, Clock3, Download, Volume2 } from 'lucide-react';
+import { Bell, Bookmark, Check, Clock3, Download, RefreshCw, Sparkles, Volume2 } from 'lucide-react';
+import { savePaperToLibrary } from '../services/paperLibraryService';
 
 export type RecentPaper = {
   title: string;
@@ -23,6 +24,8 @@ export type RecentPaper = {
 };
 type Feed = {
   results: RecentPaper[];
+  page?: number;
+  hasMore?: boolean;
   fromDate: string;
   toDate: string;
   fetchedAt: string;
@@ -69,7 +72,10 @@ export default function RecentReleases({
 }) {
   const [feed, setFeed] = useState<Feed | null>(null);
   const [days, setDays] = useState(1);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState('');
   const [alertError, setAlertError] = useState('');
   const [saveStates, setSaveStates] = useState<Record<string, 'saving' | 'saved' | 'alreadySaved'>>({});
@@ -101,6 +107,44 @@ export default function RecentReleases({
     if (context.state === 'suspended') await context.resume();
     return context;
   };
+  const loadMoreRecentPapers = async () => {
+    if (loading || loadingMore || !hasMore) return;
+    const nextPage = page + 1;
+    setLoadingMore(true);
+    setError('');
+    try {
+      const response = await fetch(`/api/papers/recent?days=${days}&perPage=20&page=${nextPage}`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Could not load more recent papers (${response.status}).`);
+      const incoming = Array.isArray(data.results) ? (data.results as RecentPaper[]) : [];
+      if (!incoming.length) {
+        setHasMore(false);
+        return;
+      }
+      setFeed((current) => {
+        if (!current) return data as Feed;
+        const existingKeys = new Set(current.results.map(paperKey));
+        const fresh = incoming.filter((item) => {
+          const k = paperKey(item);
+          if (existingKeys.has(k)) return false;
+          existingKeys.add(k);
+          return true;
+        });
+        return {
+          ...current,
+          results: [...current.results, ...fresh],
+          fetchedAt: data.fetchedAt || current.fetchedAt,
+        };
+      });
+      setPage(nextPage);
+      setHasMore(data.hasMore !== false && nextPage < 20);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not load more top recent papers.');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   const soundAlert = async () => playAlert(await prepareAudio());
 
   useEffect(() => {
@@ -175,6 +219,8 @@ export default function RecentReleases({
           onNewPapersRef.current(nextFeed.results);
         }
         seenRef.current = currentKeys;
+        setPage(1);
+        setHasMore(nextFeed.hasMore !== false && nextFeed.results.length > 0);
         setFeed(nextFeed);
         setError('');
       } catch (reason) {
@@ -234,29 +280,11 @@ export default function RecentReleases({
     setSaveStates((current) => ({ ...current, [key]: 'saving' }));
     setSaveErrors((current) => ({ ...current, [key]: '' }));
     try {
-      const response = await fetch('/api/papers', {
-        method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: paper.title,
-          authors: paper.authors?.slice(0, 100) || [],
-          abstract: paper.abstract?.slice(0, 50000),
-          publicationYear: paper.publicationYear,
-          venue: paper.venue,
-          doi: paper.DOI,
-          source: paper.source,
-          externalId: paper.externalId,
-          publicationUrl: paper.publicationUrl,
-          paperType: paper.paperType,
-          keywords: paper.keywords?.slice(0, 100) || [],
-          citationCount: paper.citationCount,
-          referenceCount: paper.referenceCount,
-          referencedWorks: paper.referencedWorks?.slice(0, 1500) || [],
-          ...(projectId ? { projectId } : {}),
-        }),
+      const data = await savePaperToLibrary(paper, {
+        headers,
+        defaultSource: paper.source,
+        projectId,
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || `Could not save this paper (${response.status}).`);
       setSaveStates((current) => ({ ...current, [key]: data.alreadySaved ? 'alreadySaved' : 'saved' }));
       onSavedRef.current();
     } catch (reason) {
@@ -344,6 +372,30 @@ export default function RecentReleases({
             </div>
           </article>
         );})}</div> : !loading && <div className="empty-state"><h3>No records in this publication window</h3><p>Try the last 7 days. Scholarly indexes may take time to add newly published work.</p></div>}
+        {displayPapers.length > 0 && hasMore && (
+          <div className="discovery-load-more-wrap" style={{ marginTop: 22 }}>
+            <span className="discovery-load-more-meta">
+              Showing {displayPapers.length.toLocaleString()} top recent papers
+            </span>
+            <button
+              type="button"
+              className={`discovery-refresh-btn${loadingMore ? ' is-loading' : ''}`}
+              onClick={() => void loadMoreRecentPapers()}
+              disabled={loadingMore}
+            >
+              <span className="discovery-refresh-aura" aria-hidden="true" />
+              <span className="discovery-refresh-inner">
+                <span className="discovery-refresh-icon-wrap" aria-hidden="true">
+                  <RefreshCw size={16} />
+                </span>
+                <span className="discovery-refresh-label">
+                  {loadingMore ? 'Finding more top papers…' : 'Generate More Top Papers'}
+                </span>
+                <Sparkles size={14} className="discovery-refresh-spark" aria-hidden="true" />
+              </span>
+            </button>
+          </div>
+        )}
       </>}
     </section>
   );

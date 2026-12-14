@@ -32,6 +32,7 @@ import { projectSchema } from '../Validators/projectValidator.js';
 import { recommendSemanticScholar } from '../Integrations/semanticScholar.js';
 import { extractPublicationIdentifiers, identifiersFromSource, normalizeDoi } from '../Integrations/publicationIdentifiers.js';
 import { enqueuePaperEnrichment } from '../Services/paperEnrichmentService.js';
+import { savePaperForUser } from '../Services/paperSaveService.js';
 import { heavyLimiter } from '../Middleware/security.js';
 import { AppError } from '../Utils/AppError.js';
 import aiRoutes, { userAiLimit } from '../AI/Routes/ai.routes.js';
@@ -39,7 +40,7 @@ import { compareSavedPapers } from '../AI/Services/comparisonAnalysis.service.js
 import { generateFeatureResult } from '../AI/Services/featureGeneration.service.js';
 import { extractScannedPdfTextWithGemini, renderPdfPageImage } from '../AI/Services/visualIntelligence.service.js';
 import { deleteBlobSafely, fetchPdfBufferFromPaper } from '../Services/blobPdfService.js';
-import { assertValidPdfBuffer, extractPdfPagesAndMetadata, PDF_LIMITS } from '../Utils/pdfExtraction.js';
+import { assertValidPdfBuffer, PDF_LIMITS } from '../Utils/pdfExtraction.js';
 import { logPipelineEvent } from '../Utils/pipelineErrors.js';
 import { sendPasswordResetCode, sendRegistrationOtpEmail } from '../Services/emailService.js';
 import { createWorkspace, deleteResearchProject, deleteWorkspace, renameWorkspace, resolveWorkspace } from '../Services/workspaceService.js';
@@ -1311,9 +1312,10 @@ router.get('/papers/search', wrap(async (req, res) => {
   return res.json({ provider: parsed.provider, ...result, results: verifiedResults });
 }));
 router.get('/papers/recent', wrap(async (req, res) => {
-  const { days, perPage } = z.object({
+  const { days, perPage, page } = z.object({
     days: z.coerce.number().int().min(1).max(7).default(1),
     perPage: z.coerce.number().int().min(1).max(25).default(20),
+    page: z.coerce.number().int().min(1).max(20).default(1),
   }).parse(req.query);
   const today = new Date();
   const toDate = today.toISOString().slice(0, 10);
@@ -1323,15 +1325,17 @@ router.get('/papers/recent', wrap(async (req, res) => {
     today.getUTCDate() - days + 1,
   )).toISOString().slice(0, 10);
   const providerResults = await Promise.allSettled([
-    searchRecentOpenAlex(fromDate, toDate, perPage),
-    searchRecentCrossref(fromDate, toDate, perPage),
+    searchRecentOpenAlex(fromDate, toDate, perPage, page, 'top'),
+    searchRecentCrossref(fromDate, toDate, perPage, page, 'top'),
     ...(['semanticscholar', 'pubmed', 'core', 'arxiv', 'doaj'] as const).map((provider) =>
       searchProvider(provider, {
         q: 'research',
         yearFrom: Number(fromDate.slice(0, 4)),
         yearTo: Number(toDate.slice(0, 4)),
-        page: 1,
+        page,
         perPage,
+        sortBy: 'citations',
+        topPublished: true,
       }).then((result) => ({
         results: result.results.filter((paper) => {
           if (paper.publicationYear && (paper.publicationYear < Number(fromDate.slice(0, 4)) || paper.publicationYear > Number(toDate.slice(0, 4)))) return false;
@@ -1362,8 +1366,15 @@ router.get('/papers/recent', wrap(async (req, res) => {
       if (!unique.has(key)) unique.set(key, paper);
     }
   }
+  const tierWeight = (tier?: string) => (tier === 'landmark' ? 3 : tier === 'high_impact' ? 2 : tier === 'peer_reviewed' ? 1 : 0);
   const rawResults = [...unique.values()]
-    .sort((a, b) => (b.publicationDate || '').localeCompare(a.publicationDate || ''))
+    .sort((a, b) => {
+      const tierDiff = tierWeight(b.impactTier) - tierWeight(a.impactTier);
+      if (tierDiff !== 0) return tierDiff;
+      const citeDiff = (b.citationCount ?? -1) - (a.citationCount ?? -1);
+      if (citeDiff !== 0) return citeDiff;
+      return (b.publicationDate || '').localeCompare(a.publicationDate || '');
+    })
     .slice(0, perPage * available.length);
   const verifiedHead = await enrichAndVerifyPdfAvailability(rawResults.slice(0, 25));
   const results = [
@@ -1373,6 +1384,8 @@ router.get('/papers/recent', wrap(async (req, res) => {
   const unavailable = providerResults.filter((result) => result.status === 'rejected').length;
   return res.json({
     results,
+    page,
+    hasMore: results.length > 0 && page < 20,
     fromDate,
     toDate,
     fetchedAt: new Date().toISOString(),
@@ -1386,9 +1399,44 @@ router.get('/papers/recent', wrap(async (req, res) => {
 }));
 router.get('/papers/trends', wrap(async (req, res) => {
   const parsed = paperTrendsQuery.parse(req.query);
-  const trendData = await getOpenAlexTrends(parsed.q, parsed.yearFrom, parsed.yearTo);
-  const verifiedPapers = await enrichAndVerifyPdfAvailability(trendData.papers);
-  return res.json({ ...trendData, papers: verifiedPapers });
+  const searchParams = {
+    q: parsed.q,
+    yearFrom: parsed.yearFrom,
+    yearTo: parsed.yearTo,
+    page: parsed.page,
+    perPage: 25,
+    sortBy: 'citations' as const,
+    topPublished: true,
+  };
+  // Keep OpenAlex's grouped results for the full-series chart, while paper
+  // cards are federated across the same provider adapters used by discovery.
+  const [openAlexTrends, federated] = await Promise.all([
+    parsed.page === 1
+      ? getOpenAlexTrends(parsed.q, parsed.yearFrom, parsed.yearTo)
+      : Promise.resolve({ total: 0, yearlyCounts: [], notes: [] as string[] }),
+    searchAllProviders(searchParams),
+  ]);
+  const papers = federated.results
+    .sort((a, b) => (b.citationCount ?? -1) - (a.citationCount ?? -1))
+    .slice(0, 25);
+  const verifiedPapers = await enrichAndVerifyPdfAvailability(papers);
+  const sources = [...new Set(federated.results.map((paper) => paper.source))];
+  return res.json({
+    ...openAlexTrends,
+    provider: 'Federated scholarly indexes',
+    page: parsed.page,
+    hasMore: verifiedPapers.length > 0 && parsed.page < 20,
+    total: openAlexTrends.total,
+    papers: verifiedPapers,
+    sources,
+    scholarSearchUrl: `https://scholar.google.com/scholar?${new URLSearchParams({ q: parsed.q, as_ylo: String(parsed.yearFrom), as_yhi: String(parsed.yearTo) })}`,
+    notes: [
+      ...federated.notes,
+      'The publication activity chart and its exact yearly counts are from OpenAlex. Paper cards are merged across the API-enabled providers listed above; provider totals can overlap and are not a unique-work count.',
+      'Google Scholar has no official public search API, so its records cannot be safely federated here. Use the Google Scholar link to run the same topic and year-range search there.',
+      ...openAlexTrends.notes,
+    ],
+  });
 }));
 router.get('/papers/recommendations', wrap(async (req, res) => {
   const paperId = z.string().min(1).max(300).parse(req.query.paperId);
@@ -1421,28 +1469,12 @@ router.post('/papers/import', requireDatabase, authenticate, wrap(async (req, re
   return res.status(201).json({ created, skipped });
 }));
 router.post('/papers', requireDatabase, authenticate, wrap(async (req, res) => {
-  const data = paperSchema.parse(req.body);
-  if (data.projectId && !await Project.exists({ _id: data.projectId, ownerId: req.userId, workspaceId: req.workspaceId })) {
-    return res.status(404).json({ error: 'Project not found.' });
-  }
-  const doi = normalizeDoi(data.doi);
-  const identityConditions: Record<string, unknown>[] = [];
-  if (data.externalId) identityConditions.push({ externalId: data.externalId });
-  if (doi) identityConditions.push({ doi: doiQuery(doi) });
-  const duplicateQuery: Record<string, unknown> = identityConditions.length
-    ? { ownerId: req.userId, workspaceId: req.workspaceId, $or: identityConditions }
-    : { ownerId: req.userId, workspaceId: req.workspaceId, title: data.title };
-  const existing = await Paper.findOne(duplicateQuery);
-  if (existing) {
-    if ((!existing.keywords || existing.keywords.length === 0) && data.keywords.length > 0) {
-      existing.keywords = data.keywords;
-      await existing.save();
-    }
-    return res.status(200).json({ paper: existing, alreadySaved: true });
-  }
-  const paper = await Paper.create({ ...data, doi, ...metadataSeed(data.source, data.externalId, doi), workspaceId: req.workspaceId, ownerId: req.userId });
-  enqueuePaperEnrichment(String(req.userId), String(paper._id));
-  return res.status(201).json({ paper, alreadySaved: false });
+  const result = await savePaperForUser({
+    userId: String(req.userId),
+    workspaceId: String(req.workspaceId),
+    rawPaper: (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>,
+  });
+  return res.status(result.alreadySaved ? 200 : 201).json(result);
 }));
 async function extractPdfDocumentData(buffer: Buffer, originalName: string, requestedTitle?: string) {
   let parser: PDFParseType | undefined;
@@ -1510,7 +1542,7 @@ router.post('/papers/upload/chunk', requireDatabase, authenticate, chunkUpload.s
       chunkIndex,
       totalChunks,
       data: req.file.buffer,
-      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
     },
     { upsert: true, new: true },
   );
@@ -1542,8 +1574,11 @@ router.post('/papers/upload/finalize', requireDatabase, authenticate, wrap(async
     uploadId: data.uploadId,
   }).lean() as any;
   if (existing) {
+    const job = await ProcessingJob.findOne({ paperId: existing._id, userId: req.userId, jobType: 'pdf_pipeline' }).sort({ createdAt: -1 }).lean() as any;
     return res.status(200).json({
       paper: existing,
+      ...(job ? { job } : {}),
+      ocrPending: Boolean(job && !['COMPLETED', 'FAILED', 'CANCELLED'].includes(job.status)),
       deduplicated: true,
       characters: existing.extractedText?.length || 0,
       pages: existing.pageCount || 1,
@@ -1562,63 +1597,18 @@ router.post('/papers/upload/finalize', requireDatabase, authenticate, wrap(async
     });
   }
 
-  const buffers = chunks.map((c) => (Buffer.isBuffer(c.data) ? c.data : Buffer.from(c.data.buffer || c.data)));
+  const buffers = chunks.map((chunk) => Buffer.isBuffer(chunk.data) ? chunk.data : Buffer.from(chunk.data.buffer || chunk.data));
+  const totalBytes = buffers.reduce((sum, buffer) => sum + buffer.length, 0);
+  if (totalBytes !== data.fileSize) {
+    return res.status(400).json({ error: 'Uploaded PDF size did not match the selected file. Please retry.' });
+  }
   const fullBuffer = Buffer.concat(buffers);
-  await PdfUploadChunk.deleteMany({ uploadId: data.uploadId, ownerId: req.userId }).catch(() => {});
-
   assertValidPdfBuffer(fullBuffer, PDF_LIMITS.maxSizeBytes);
   const storePdfBinary = fullBuffer.length <= 14 * 1024 * 1024;
-
-  const extracted = await Promise.race([
-    extractPdfPagesAndMetadata(fullBuffer, data.fileName, data.title),
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), 12_000)),
-  ]);
-
-  if (!extracted) {
-    const fallbackTitle = (data.title || data.fileName.replace(/\.pdf$/i, '')).slice(0, 500);
-    const paper = await Paper.create({
-      title: fallbackTitle,
-      authors: [],
-      source: 'PDF upload',
-      fileName: data.fileName,
-      fileSize: fullBuffer.length,
-      mimeType: 'application/pdf',
-      storageProvider: 'mongodb',
-      uploadId: data.uploadId,
-      uploadStatus: 'uploaded',
-      uploadedAt: new Date(),
-      processingStatus: 'processing',
-      metadataStatus: 'pending',
-      metadataAttempts: 0,
-      extractedText: '',
-      ...(storePdfBinary ? { pdfData: fullBuffer } : {}),
-      hasPdf: storePdfBinary,
-      ...(data.projectId ? { projectId: data.projectId } : {}),
-      workspaceId: req.workspaceId,
-      ownerId: req.userId,
-    });
-    const { job } = await enqueuePaperJob({
-      userId: String(req.userId),
-      workspaceId: String(req.workspaceId),
-      paperId: String(paper._id),
-      fileId: data.fileName,
-      jobType: 'pdf_pipeline',
-    });
-    return res.status(202).json({
-      paper,
-      job,
-      ocrPending: true,
-      extractionPending: true,
-      characters: 0,
-      pages: 1,
-      ocrApplied: false,
-    });
-  }
-
-  const needsAsyncOcr = extracted.isScanned || (extracted.isMixed && extracted.scannedPages.length > 0);
+  const fallbackTitle = (data.title || data.fileName.replace(/\.pdf$/i, '')).slice(0, 500);
   const paper = await Paper.create({
-    title: extracted.title,
-    authors: extracted.authors,
+    title: fallbackTitle,
+    authors: [],
     source: 'PDF upload',
     fileName: data.fileName,
     fileSize: fullBuffer.length,
@@ -1627,59 +1617,34 @@ router.post('/papers/upload/finalize', requireDatabase, authenticate, wrap(async
     uploadId: data.uploadId,
     uploadStatus: 'uploaded',
     uploadedAt: new Date(),
-    processingStatus: needsAsyncOcr ? 'processing' : 'completed',
-    ...(Object.keys(extracted.identifiers).length ? { discoveredIdentifiers: extracted.identifiers } : {}),
+    processingStatus: 'processing',
     metadataStatus: 'pending',
     metadataAttempts: 0,
-    extractedText: extracted.extractedText,
+    extractedText: '',
     ...(storePdfBinary ? { pdfData: fullBuffer } : {}),
     hasPdf: storePdfBinary,
-    pageCount: extracted.totalPages,
     ...(data.projectId ? { projectId: data.projectId } : {}),
     workspaceId: req.workspaceId,
     ownerId: req.userId,
   });
-
-  if (needsAsyncOcr) {
-    const { job } = await enqueuePaperJob({
-      userId: String(req.userId),
-      workspaceId: String(req.workspaceId),
-      paperId: String(paper._id),
-      fileId: data.fileName,
-      jobType: 'pdf_pipeline',
-    });
-    await ProcessingJob.updateOne(
-      { jobId: job.jobId },
-      {
-        $set: {
-          status: 'OCR_REQUIRED',
-          currentStage: 'performing_ocr',
-          progress: 35,
-          'processingMetadata.totalPages': extracted.totalPages,
-          'processingMetadata.isScanned': extracted.isScanned,
-          'processingMetadata.isMixed': extracted.isMixed,
-          'processingMetadata.scannedPages': extracted.scannedPages,
-          'processingMetadata.ocrPagesCompleted': [],
-          'processingMetadata.extractedCharacters': extracted.extractedText.length,
-        },
-      },
-    );
-    const updatedJob = await ProcessingJob.findOne({ jobId: job.jobId }).lean();
-    return res.status(202).json({
-      paper,
-      job: updatedJob,
-      ocrPending: true,
-      characters: extracted.extractedText.length,
-      pages: extracted.totalPages,
-      ocrApplied: false,
-    });
+  if (storePdfBinary) {
+    await PdfUploadChunk.deleteMany({ uploadId: data.uploadId, ownerId: req.userId }).catch(() => {});
   }
 
-  enqueuePaperEnrichment(String(req.userId), String(paper._id));
-  return res.status(201).json({
+  const { job } = await enqueuePaperJob({
+    userId: String(req.userId),
+    workspaceId: String(req.workspaceId),
+    paperId: String(paper._id),
+    fileId: data.fileName,
+    jobType: 'pdf_pipeline',
+  });
+  return res.status(202).json({
     paper,
-    characters: extracted.extractedText.length,
-    pages: extracted.totalPages,
+    job,
+    ocrPending: true,
+    extractionPending: true,
+    characters: 0,
+    pages: 1,
     ocrApplied: false,
   });
 }));
@@ -1818,66 +1783,64 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
     return res.status(415).json({ error: 'Only PDF files are supported.' });
   }
   const projectId = req.body.projectId ? z.string().min(1).parse(req.body.projectId) : undefined;
-  if (projectId && !await Project.exists({ _id: projectId, ownerId: req.userId, workspaceId: req.workspaceId })) return res.status(404).json({ error: 'Project not found.' });
+  if (projectId && !await Project.exists({ _id: projectId, ownerId: req.userId, workspaceId: req.workspaceId })) {
+    return res.status(404).json({ error: 'Project not found.' });
+  }
+  assertValidPdfBuffer(req.file.buffer, PDF_LIMITS.maxSizeBytes);
+  const uploadId = req.body.uploadId
+    ? z.string().min(8).max(120).parse(req.body.uploadId)
+    : randomBytes(16).toString('hex');
+  const existing = await Paper.findOne({ ownerId: req.userId, workspaceId: req.workspaceId, uploadId }).lean() as any;
+  if (existing) {
+    const job = await ProcessingJob.findOne({ paperId: existing._id, userId: req.userId, jobType: 'pdf_pipeline' }).sort({ createdAt: -1 }).lean() as any;
+    return res.status(200).json({ paper: existing, job, ocrPending: Boolean(job && !['COMPLETED', 'FAILED', 'CANCELLED'].includes(job.status)), deduplicated: true, characters: existing.extractedText?.length || 0, pages: existing.pageCount || 1 });
+  }
 
-  const extracted = await extractPdfPagesAndMetadata(req.file.buffer, req.file.originalname, req.body.title);
-  const needsAsyncOcr = extracted.isScanned || (extracted.isMixed && extracted.scannedPages.length > 0);
-  const storePdfBinary = req.file.buffer.length <= 10 * 1024 * 1024;
+  const title = (String(req.body.title || req.file.originalname.replace(/\.pdf$/i, '')).trim() || 'Uploaded research paper').slice(0, 500);
+  const storePdfBinary = req.file.buffer.length <= 14 * 1024 * 1024;
+  if (!storePdfBinary) {
+    const chunkSize = 4 * 1024 * 1024;
+    const totalChunks = Math.ceil(req.file.buffer.length / chunkSize);
+    await PdfUploadChunk.insertMany(Array.from({ length: totalChunks }, (_, chunkIndex) => ({
+      uploadId,
+      ownerId: req.userId,
+      workspaceId: req.workspaceId,
+      chunkIndex,
+      totalChunks,
+      data: req.file!.buffer.subarray(chunkIndex * chunkSize, Math.min(req.file!.buffer.length, (chunkIndex + 1) * chunkSize)),
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    })));
+  }
   const paper = await Paper.create({
-    title: extracted.title, authors: extracted.authors,
-    source: 'PDF upload', fileName: req.file.originalname,
+    title,
+    authors: [],
+    source: 'PDF upload',
+    fileName: req.file.originalname,
     fileSize: req.file.buffer.length,
     mimeType: 'application/pdf',
     storageProvider: 'mongodb',
+    uploadId,
     uploadStatus: 'uploaded',
     uploadedAt: new Date(),
-    processingStatus: needsAsyncOcr ? 'processing' : 'completed',
-    ...(Object.keys(extracted.identifiers).length ? { discoveredIdentifiers: extracted.identifiers } : {}),
-    metadataStatus: 'pending', metadataAttempts: 0,
-    extractedText: extracted.extractedText,
+    processingStatus: 'processing',
+    metadataStatus: 'pending',
+    metadataAttempts: 0,
+    extractedText: '',
     ...(storePdfBinary ? { pdfData: req.file.buffer } : {}),
     hasPdf: storePdfBinary,
-    pageCount: extracted.totalPages,
-    ...(projectId ? { projectId } : {}), workspaceId: req.workspaceId, ownerId: req.userId,
+    pageCount: 1,
+    ...(projectId ? { projectId } : {}),
+    workspaceId: req.workspaceId,
+    ownerId: req.userId,
   });
-
-  if (needsAsyncOcr) {
-    const { job } = await enqueuePaperJob({
-      userId: String(req.userId),
-      workspaceId: String(req.workspaceId),
-      paperId: String(paper._id),
-      fileId: req.file.originalname,
-      jobType: 'pdf_pipeline',
-    });
-    await ProcessingJob.updateOne(
-      { jobId: job.jobId },
-      {
-        $set: {
-          status: 'OCR_REQUIRED',
-          currentStage: 'performing_ocr',
-          progress: 35,
-          'processingMetadata.totalPages': extracted.totalPages,
-          'processingMetadata.isScanned': extracted.isScanned,
-          'processingMetadata.isMixed': extracted.isMixed,
-          'processingMetadata.scannedPages': extracted.scannedPages,
-          'processingMetadata.ocrPagesCompleted': [],
-          'processingMetadata.extractedCharacters': extracted.extractedText.length,
-        },
-      },
-    );
-    const updatedJob = await ProcessingJob.findOne({ jobId: job.jobId }).lean();
-    return res.status(202).json({
-      paper,
-      job: updatedJob,
-      ocrPending: true,
-      characters: extracted.extractedText.length,
-      pages: extracted.totalPages,
-      ocrApplied: false,
-    });
-  }
-
-  enqueuePaperEnrichment(String(req.userId), String(paper._id));
-  return res.status(201).json({ paper, characters: extracted.extractedText.length, pages: extracted.totalPages, ocrApplied: false });
+  const { job } = await enqueuePaperJob({
+    userId: String(req.userId),
+    workspaceId: String(req.workspaceId),
+    paperId: String(paper._id),
+    fileId: req.file.originalname,
+    jobType: 'pdf_pipeline',
+  });
+  return res.status(202).json({ paper, job, ocrPending: true, extractionPending: true, characters: 0, pages: 1, ocrApplied: false });
 }));
 router.get('/papers', requireDatabase, authenticate, wrap(async (req, res) => {
   const items = await Paper.find({ ownerId: req.userId, workspaceId: req.workspaceId })
@@ -1902,6 +1865,7 @@ router.delete('/papers/:id', requireDatabase, authenticate, wrap(async (req, res
   if (!paper) return res.status(404).json({ error: 'Paper not found.' });
   await Promise.all([
     deleteBlobSafely((paper as any).blobUrl),
+    paper.uploadId ? PdfUploadChunk.deleteMany({ uploadId: paper.uploadId, ownerId: req.userId }) : Promise.resolve(),
     Analysis.deleteMany({ paperId: paper._id, ownerId: req.userId, workspaceId: req.workspaceId }),
     AiFeatureResult.deleteMany({ paperId: paper._id, ownerId: req.userId, workspaceId: req.workspaceId }),
     Question.updateMany({ ownerId: req.userId, workspaceId: req.workspaceId }, { $pull: { supportingPaperIds: String(paper._id) } }),
@@ -2081,7 +2045,7 @@ router.get('/papers/:id/pages/:page', requireDatabase, authenticate, wrap(async 
     return res.status(400).json({ error: 'Invalid page number.' });
   }
   const paper = await Paper.findOne({ _id: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId })
-    .select('+pdfData blobUrl pageCount')
+    .select('+pdfData blobUrl pageCount uploadId ownerId')
     .lean() as any;
   if (!paper) return res.status(404).json({ error: 'Paper not found.' });
   const buf = await fetchPdfBufferFromPaper(paper).catch(() => null);

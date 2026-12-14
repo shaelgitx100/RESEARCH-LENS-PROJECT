@@ -70,7 +70,7 @@ export async function analyzeSavedPaperVisuals(
   analysisId?: string,
 ) {
   const paper = await Paper.findOne({ _id: paperId, ownerId, workspaceId })
-    .select('title abstract extractedText +pdfData blobUrl hasPdf')
+    .select('title abstract extractedText +pdfData blobUrl hasPdf uploadId ownerId')
     .lean().exec() as any;
   if (!paper) throw new AppError(404, 'Paper not found.');
 

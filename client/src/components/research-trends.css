@@ -103,6 +103,10 @@
 .trends-live-note strong { color: var(--text); font-size: 10px; }
 .trends-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #79d59d; box-shadow: 0 0 0 3px color-mix(in srgb, #79d59d 14%, transparent); }
 .trends-live-note > span:last-child { flex-basis: 100%; padding-left: 15px; }
+.trends-source-list { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 14px 0 4px; color: var(--muted); font-size: 10px; }
+.trends-source-chip { padding: 4px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); background: color-mix(in srgb, var(--panel) 80%, transparent); }
+.trends-source-list a { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); text-decoration: none; }
+.trends-source-list a:hover { text-decoration: underline; }
 
 .trends-error { margin: 12px 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, #e68a7a 45%, var(--border)); border-radius: 6px; color: #e68a7a; font-size: 11px; }
 

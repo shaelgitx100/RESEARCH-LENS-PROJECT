@@ -37,7 +37,8 @@ export interface UploadPdfResult {
 
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
 const SINGLE_REQUEST_LIMIT = 3.8 * 1024 * 1024;
-const CHUNK_SIZE_BYTES = 2.5 * 1024 * 1024;
+const CHUNK_SIZE_BYTES = 4 * 1024 * 1024;
+const CHUNK_UPLOAD_CONCURRENCY = 3;
 
 export function formatFileSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
@@ -48,6 +49,7 @@ export function formatFileSize(bytes: number): string {
 
 function uploadViaServerForm(params: {
   file: File;
+  uploadId: string;
   projectId?: string;
   title?: string;
   authHeaders: Record<string, string>;
@@ -110,6 +112,7 @@ function uploadViaServerForm(params: {
 
     const form = new FormData();
     form.append('file', params.file);
+    form.append('uploadId', params.uploadId);
     if (params.projectId) form.append('projectId', params.projectId);
     if (params.title) form.append('title', params.title);
     xhr.send(form);
@@ -217,6 +220,7 @@ export async function uploadPdfDirect({
     onProgress?.(0, { percentage: 0, loadedBytes: 0, totalBytes: file.size });
     return uploadViaServerForm({
       file,
+      uploadId,
       projectId,
       title,
       authHeaders,
@@ -226,34 +230,47 @@ export async function uploadPdfDirect({
     });
   }
 
-  // Chunked upload for PDFs > 3.8 MB on Vercel (each chunk is <= 2.5 MB, safely under Vercel's 4.5 MB limit).
+  // Chunk PDFs larger than the Vercel request limit into near-maximum safe 4 MiB pieces.
   const totalChunks = Math.ceil(file.size / CHUNK_SIZE_BYTES);
-  let completedBytes = 0;
+  let uploadedBytes = 0;
+  const uploadedByChunk = new Map<number, number>();
 
   try {
     onPhaseChange?.('uploading');
     onProgress?.(0, { percentage: 0, loadedBytes: 0, totalBytes: file.size });
 
-    for (let i = 0; i < totalChunks; i += 1) {
+    for (let batchStart = 0; batchStart < totalChunks; batchStart += CHUNK_UPLOAD_CONCURRENCY) {
       if (signal?.aborted) throw new Error('Upload cancelled.');
-      const start = i * CHUNK_SIZE_BYTES;
-      const end = Math.min(file.size, start + CHUNK_SIZE_BYTES);
-      const chunk = file.slice(start, end);
-
-      await sendChunkXhr({
-        chunk,
-        uploadId,
-        chunkIndex: i,
-        totalChunks,
-        authHeaders,
-        signal,
-        onChunkProgress: (loadedInChunk) => {
-          const totalLoaded = Math.min(file.size, completedBytes + loadedInChunk);
-          const pct = Math.min(99, Math.round((totalLoaded / file.size) * 100));
-          onProgress?.(pct, { percentage: pct, loadedBytes: totalLoaded, totalBytes: file.size });
-        },
-      });
-      completedBytes += chunk.size;
+      const batch = Array.from(
+        { length: Math.min(CHUNK_UPLOAD_CONCURRENCY, totalChunks - batchStart) },
+        (_, offset) => batchStart + offset,
+      );
+      const outcomes = await Promise.allSettled(batch.map(async (i) => {
+        const start = i * CHUNK_SIZE_BYTES;
+        const end = Math.min(file.size, start + CHUNK_SIZE_BYTES);
+        const chunk = file.slice(start, end);
+        await sendChunkXhr({
+          chunk,
+          uploadId,
+          chunkIndex: i,
+          totalChunks,
+          authHeaders,
+          signal,
+          onChunkProgress: (loadedInChunk) => {
+            const previous = uploadedByChunk.get(i) || 0;
+            uploadedBytes += Math.max(0, loadedInChunk - previous);
+            uploadedByChunk.set(i, Math.max(previous, loadedInChunk));
+            const totalLoaded = Math.min(file.size, uploadedBytes);
+            const pct = Math.min(99, Math.round((totalLoaded / file.size) * 100));
+            onProgress?.(pct, { percentage: pct, loadedBytes: totalLoaded, totalBytes: file.size });
+          },
+        });
+        const previous = uploadedByChunk.get(i) || 0;
+        uploadedBytes += Math.max(0, chunk.size - previous);
+        uploadedByChunk.set(i, chunk.size);
+      }));
+      const failed = outcomes.find((outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected');
+      if (failed) throw failed.reason;
     }
 
     onPhaseChange?.('saving');

@@ -21,6 +21,15 @@ export const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) =>
     res.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error: error.message || 'Upload could not be processed.' });
     return;
   }
+  if (error?.name === 'ValidationError') {
+    const firstMsg = Object.values((error as { errors?: Record<string, { message?: string }> }).errors || {})[0]?.message;
+    res.status(400).json({ error: firstMsg || 'Invalid paper or request data.' });
+    return;
+  }
+  if (error?.name === 'MongoServerError' && (error as { code?: number }).code === 11000) {
+    res.status(409).json({ error: 'This record already exists.' });
+    return;
+  }
   if (error?.name === 'MongoServerSelectionError' || error?.name === 'MongoNetworkError' || error?.name === 'MongooseServerSelectionError') {
     res.status(503).json({ error: 'Database connection is temporarily unavailable. Please try again in a moment.' });
     return;

@@ -53,6 +53,7 @@ export const paperTrendsQuery = z.object({
   q: str(300).min(1),
   yearFrom: num.min(1500).max(2200),
   yearTo: num.min(1500).max(2200),
+  page: num.min(1).max(20).default(1),
 }).refine((value) => value.yearFrom <= value.yearTo, {
   message: 'From year must be less than or equal to to year.',
   path: ['yearTo'],

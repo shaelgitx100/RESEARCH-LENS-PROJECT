@@ -110,7 +110,7 @@ export const askVisualFigureController = asyncHandler(async (req, res) => {
   const scope = { _id: body.data.analysisId, paperId: params.data.paperId, ownerId: req.userId, workspaceId: req.workspaceId };
   const [analysis, paper] = await Promise.all([
     Analysis.findOne(scope).select('visualAnalysis deepAnalysis.visualAnalysis').lean() as Promise<any>,
-    Paper.findOne({ _id: params.data.paperId, ownerId: req.userId, workspaceId: req.workspaceId }).select('title +pdfData blobUrl extractedText').lean() as Promise<any>,
+    Paper.findOne({ _id: params.data.paperId, ownerId: req.userId, workspaceId: req.workspaceId }).select('title +pdfData blobUrl extractedText uploadId ownerId').lean() as Promise<any>,
   ]);
   if (!analysis || !paper) throw new AppError(404, 'Paper analysis not found.');
   const visual = analysis.visualAnalysis ?? analysis.deepAnalysis?.visualAnalysis;
