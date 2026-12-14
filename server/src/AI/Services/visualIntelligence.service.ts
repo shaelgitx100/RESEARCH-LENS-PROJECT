@@ -90,7 +90,7 @@ export async function extractPagesOcrWithGemini(
   }
 
   if (!usedImages) {
-    if (pdfBuffer.length > 8 * 1024 * 1024) return '';
+    if (pdfBuffer.length > 14 * 1024 * 1024) return '';
     parts.push({ inlineData: { mimeType: 'application/pdf', data: pdfBuffer.toString('base64') } });
   }
 

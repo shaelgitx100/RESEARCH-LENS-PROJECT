@@ -128,11 +128,20 @@ export async function extractPdfPagesAndMetadata(
         'This PDF is password-protected or encrypted. Remove the password before uploading.',
       );
     }
-    throw new PipelineError(
-      422,
-      'PDF_EXTRACTION_ERROR',
-      'Could not read this PDF. The file may be corrupted or malformed.',
-    );
+    // Valid %PDF- signature already passed assertValidPdfBuffer; if pdf-parse/pdfjs-dist
+    // fails in serverless (e.g. non-standard xref/fonts/worker), hand off to Gemini PDF extraction.
+    console.warn('[PDF] pdf-parse could not parse text layer; falling back to Gemini PDF extraction:', msg.slice(0, 200));
+    const fallbackTitle = (String(requestedTitle || '').trim() || originalName.replace(/\.pdf$/i, '')).slice(0, 500);
+    return {
+      title: fallbackTitle,
+      authors: [],
+      extractedText: '',
+      totalPages: 1,
+      isScanned: true,
+      isMixed: false,
+      scannedPages: [1, 2, 3, 4],
+      identifiers: extractPublicationIdentifiers(originalName),
+    };
   } finally {
     if (parser) await parser.destroy().catch(() => {});
   }
