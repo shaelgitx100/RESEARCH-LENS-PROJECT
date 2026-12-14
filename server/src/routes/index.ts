@@ -1879,8 +1879,24 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
   enqueuePaperEnrichment(String(req.userId), String(paper._id));
   return res.status(201).json({ paper, characters: extracted.extractedText.length, pages: extracted.totalPages, ocrApplied: false });
 }));
-router.get('/papers', requireDatabase, authenticate, wrap(async (req, res) =>
-  res.json({ items: await Paper.find({ ownerId: req.userId, workspaceId: req.workspaceId }).sort({ createdAt: -1 }).limit(100) })));
+router.get('/papers', requireDatabase, authenticate, wrap(async (req, res) => {
+  const items = await Paper.find({ ownerId: req.userId, workspaceId: req.workspaceId })
+    .select({
+      pdfData: 0,
+      citingWorks: 0,
+      metadataCandidates: 0,
+    })
+    .sort({ createdAt: -1 })
+    .limit(100)
+    .lean();
+  const compactItems = items.map((item: any) => ({
+    ...item,
+    ...(typeof item.extractedText === 'string' && item.extractedText.length > 1500
+      ? { extractedText: item.extractedText.slice(0, 1500) }
+      : {}),
+  }));
+  return res.json({ items: compactItems });
+}));
 router.delete('/papers/:id', requireDatabase, authenticate, wrap(async (req, res) => {
   const paper = await Paper.findOneAndDelete({ _id: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId });
   if (!paper) return res.status(404).json({ error: 'Paper not found.' });

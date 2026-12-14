@@ -21,6 +21,10 @@ export const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) =>
     res.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error: error.message || 'Upload could not be processed.' });
     return;
   }
+  if (error?.name === 'MongoServerSelectionError' || error?.name === 'MongoNetworkError' || error?.name === 'MongooseServerSelectionError') {
+    res.status(503).json({ error: 'Database connection is temporarily unavailable. Please try again in a moment.' });
+    return;
+  }
   if ((typeof error?.status === 'number' && error.status >= 400 && error.status < 500) || [502, 503, 504].includes(error?.status)) {
     res.status(error.status).json({ error: error.message || 'Request could not be completed.' });
     return;
