@@ -39,6 +39,7 @@ export interface UploadPdfResult {
 
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
 const LEGACY_SERVERLESS_LIMIT = 4.4 * 1024 * 1024;
+const DIRECT_UPLOAD_TIMEOUT_MS = 180_000;
 let blobKnownUnavailable = false;
 
 function uploadViaServerForm(params: {
@@ -181,12 +182,16 @@ export async function uploadPdfDirect({
     });
   }
 
+  let uploadTimedOut = false;
   try {
     onPhaseChange?.('uploading');
     const uploadController = new AbortController();
     const onCallerAbort = () => uploadController.abort();
     signal?.addEventListener('abort', onCallerAbort, { once: true });
-    const uploadTimeoutId = window.setTimeout(() => uploadController.abort(), 60_000);
+    const uploadTimeoutId = window.setTimeout(() => {
+      uploadTimedOut = true;
+      uploadController.abort();
+    }, DIRECT_UPLOAD_TIMEOUT_MS);
 
     let blob: { url: string; pathname: string };
     try {
@@ -255,12 +260,16 @@ export async function uploadPdfDirect({
     if (signal?.aborted) {
       throw new Error('Upload cancelled.');
     }
-    if (err?.name === 'AbortError') {
+    const message = String(err?.message || '');
+    if (uploadTimedOut) {
       onPhaseChange?.('failed');
-      throw new Error('Upload timed out. Please check your connection and click Retry.');
+      throw new Error('Direct PDF upload timed out after 3 minutes. Check your connection and retry.');
+    }
+    if (err?.name === 'AbortError' || /request was aborted/i.test(message)) {
+      onPhaseChange?.('failed');
+      throw new Error('The connection to Vercel Blob was interrupted. Check your connection and retry the upload.');
     }
 
-    const message = String(err?.message || '');
     const blobTokenUnavailable =
       message.includes('Failed to retrieve the client token') ||
       message.includes('not configured') ||
