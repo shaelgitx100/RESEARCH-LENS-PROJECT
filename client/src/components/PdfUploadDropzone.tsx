@@ -25,7 +25,12 @@ export default function PdfUploadDropzone({
 }: PdfUploadDropzoneProps) {
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const isBusy = phase === 'uploading' || phase === 'processing';
+  const isBusy =
+    phase === 'authorizing' ||
+    phase === 'uploading' ||
+    phase === 'verifying' ||
+    phase === 'saving' ||
+    phase === 'processing';
 
   const handleFile = (file?: File) => {
     if (!file || isBusy || disabled) return;
@@ -82,11 +87,11 @@ export default function PdfUploadDropzone({
         <>
           <Upload size={22} />
           <strong>Drag &amp; drop a PDF or click to upload</strong>
-          <span>PDF only · up to 50 MB · direct cloud upload &amp; automatic OCR</span>
+          <span>PDF only · up to 25 MB · direct cloud upload &amp; automatic OCR</span>
         </>
       )}
 
-      {(phase === 'uploading' || phase === 'processing') && activeFile && (
+      {isBusy && activeFile && (
         <div style={{ width: '100%', maxWidth: 460, display: 'grid', gap: 8 }} onClick={(e) => e.stopPropagation()}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
@@ -111,9 +116,15 @@ export default function PdfUploadDropzone({
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12 }}>
             <span>
-              {phase === 'uploading'
-                ? `Uploading directly to cloud storage… ${progress}%`
-                : 'Extracting text & indexing with Gemini OCR…'}
+              {phase === 'authorizing'
+                ? 'Authorizing secure cloud upload…'
+                : phase === 'uploading'
+                  ? `Uploading PDF to cloud storage… ${progress}%`
+                  : phase === 'verifying'
+                    ? 'Verifying uploaded file integrity…'
+                    : phase === 'saving'
+                      ? 'Saving document metadata to library…'
+                      : 'Extracting text & indexing PDF…'}
             </span>
             {phase === 'uploading' && onCancel && (
               <button

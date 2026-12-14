@@ -1,8 +1,9 @@
 import { config as loadEnv } from 'dotenv';
 import { fileURLToPath } from 'node:url';
 
-// Load server/.env relative to this file, regardless of the process working directory.
+// Load server/.env first, then root .env as fallback for local development.
 loadEnv({ path: fileURLToPath(new URL('../../.env', import.meta.url)) });
+loadEnv({ path: fileURLToPath(new URL('../../../.env', import.meta.url)) });
 
 const defaultGeminiModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 const configuredModels = (process.env.GEMINI_MODELS || defaultGeminiModel)

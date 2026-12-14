@@ -1,26 +1,113 @@
 import { upload } from '@vercel/blob/client';
 
-export type PdfUploadPhase = 'idle' | 'uploading' | 'processing' | 'completed' | 'failed';
+export type PdfUploadPhase =
+  | 'idle'
+  | 'authorizing'
+  | 'uploading'
+  | 'verifying'
+  | 'saving'
+  | 'processing'
+  | 'completed'
+  | 'failed';
+
+export interface UploadProgressInfo {
+  percentage: number;
+  loadedBytes: number;
+  totalBytes: number;
+}
 
 export interface UploadPdfOptions {
   file: File;
+  uploadId?: string;
   projectId?: string;
   title?: string;
   headers: Record<string, string>;
   signal?: AbortSignal;
   onPhaseChange?: (phase: PdfUploadPhase) => void;
-  onProgress?: (percentage: number) => void;
+  onProgress?: (percentage: number, detail?: UploadProgressInfo) => void;
 }
 
 export interface UploadPdfResult {
   paper: any;
+  job?: any;
+  ocrPending?: boolean;
+  deduplicated?: boolean;
   characters: number;
   pages: number;
   ocrApplied?: boolean;
 }
 
-const MAX_PDF_BYTES = 50 * 1024 * 1024;
+const MAX_PDF_BYTES = 25 * 1024 * 1024;
 const LEGACY_SERVERLESS_LIMIT = 4.4 * 1024 * 1024;
+let blobKnownUnavailable = false;
+
+function uploadViaServerForm(params: {
+  file: File;
+  projectId?: string;
+  title?: string;
+  authHeaders: Record<string, string>;
+  signal?: AbortSignal;
+  onPhaseChange?: (phase: PdfUploadPhase) => void;
+  onProgress?: (percentage: number, detail?: UploadProgressInfo) => void;
+}): Promise<UploadPdfResult> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/papers/upload');
+    Object.entries(params.authHeaders).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+
+    const abortHandler = () => xhr.abort();
+    params.signal?.addEventListener('abort', abortHandler, { once: true });
+
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable) {
+        const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
+        params.onPhaseChange?.('uploading');
+        params.onProgress?.(pct, { percentage: pct, loadedBytes: ev.loaded, totalBytes: ev.total });
+      }
+    };
+
+    xhr.upload.onload = () => {
+      params.onPhaseChange?.('processing');
+      params.onProgress?.(100, { percentage: 100, loadedBytes: params.file.size, totalBytes: params.file.size });
+    };
+
+    xhr.onload = () => {
+      params.signal?.removeEventListener('abort', abortHandler);
+      let payload: any = {};
+      try {
+        payload = JSON.parse(xhr.responseText);
+      } catch {
+        payload = { error: xhr.responseText || `Upload failed (${xhr.status})` };
+      }
+      if (xhr.status === 413) {
+        reject(new Error('Upload failed (413): file exceeded Vercel’s 4.5 MB payload limit. Configure BLOB_READ_WRITE_TOKEN for direct cloud uploads.'));
+        return;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        params.onPhaseChange?.(payload?.ocrPending ? 'processing' : 'completed');
+        resolve(payload as UploadPdfResult);
+      } else {
+        reject(new Error(payload?.error || `PDF upload failed (${xhr.status}).`));
+      }
+    };
+
+    xhr.onerror = () => {
+      params.signal?.removeEventListener('abort', abortHandler);
+      reject(new Error('Network error while uploading PDF.'));
+    };
+
+    xhr.onabort = () => {
+      params.signal?.removeEventListener('abort', abortHandler);
+      reject(new Error('Upload cancelled.'));
+    };
+
+    const form = new FormData();
+    form.append('file', params.file);
+    if (params.projectId) form.append('projectId', params.projectId);
+    if (params.title) form.append('title', params.title);
+    xhr.send(form);
+  });
+}
 
 async function readJsonSafe(response: Response) {
   const text = await response.text();
@@ -40,6 +127,7 @@ export function formatFileSize(bytes: number): string {
 
 export async function uploadPdfDirect({
   file,
+  uploadId: providedUploadId,
   projectId,
   title,
   headers,
@@ -50,35 +138,66 @@ export async function uploadPdfDirect({
   if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
     throw new Error('Only PDF files (.pdf) are supported.');
   }
+  if (file.size === 0) {
+    throw new Error('The selected PDF file is empty.');
+  }
   if (file.size > MAX_PDF_BYTES) {
-    throw new Error('This PDF exceeds the 50 MB maximum upload limit.');
+    throw new Error('This PDF exceeds the 25 MB maximum upload limit.');
   }
 
-  onPhaseChange?.('uploading');
-  onProgress?.(0);
+  const uploadId =
+    providedUploadId ||
+    (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+
+  onPhaseChange?.('authorizing');
+  onProgress?.(0, { percentage: 0, loadedBytes: 0, totalBytes: file.size });
 
   const authHeaders: Record<string, string> = {};
   if (headers.Authorization) authHeaders.Authorization = headers.Authorization;
   if (headers['X-Workspace-Id']) authHeaders['X-Workspace-Id'] = headers['X-Workspace-Id'];
 
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const isLocalhost =
+    typeof window !== 'undefined' &&
+    ['localhost', '127.0.0.1', '0.0.0.0', '::1', '[::1]'].includes(window.location.hostname.toLowerCase());
+
+  if (isLocalhost || (blobKnownUnavailable && file.size <= LEGACY_SERVERLESS_LIMIT)) {
+    return uploadViaServerForm({
+      file,
+      projectId,
+      title,
+      authHeaders,
+      signal,
+      onPhaseChange,
+      onProgress,
+    });
+  }
 
   try {
-    const blob = await upload(`papers/${Date.now()}-${safeName}`, file, {
+    onPhaseChange?.('uploading');
+    const blob = await upload(`papers/${uploadId}-${safeName}`, file, {
       access: 'public',
       handleUploadUrl: '/api/papers/blob/token',
       headers: authHeaders,
-      clientPayload: JSON.stringify({ fileSize: file.size, projectId }),
+      clientPayload: JSON.stringify({ uploadId, fileSize: file.size, projectId }),
       multipart: file.size > 4 * 1024 * 1024,
       abortSignal: signal,
       onUploadProgress: (progressEvent) => {
-        onProgress?.(Math.min(100, Math.round(progressEvent.percentage)));
+        const pct = Math.min(100, Math.round(progressEvent.percentage));
+        onProgress?.(pct, {
+          percentage: pct,
+          loadedBytes: progressEvent.loaded ?? Math.round((pct / 100) * file.size),
+          totalBytes: progressEvent.total ?? file.size,
+        });
       },
     });
 
-    onPhaseChange?.('processing');
-    onProgress?.(100);
+    onPhaseChange?.('verifying');
+    onProgress?.(100, { percentage: 100, loadedBytes: file.size, totalBytes: file.size });
 
+    onPhaseChange?.('saving');
     const completeResponse = await fetch('/api/papers/blob/complete', {
       method: 'POST',
       headers: {
@@ -87,6 +206,7 @@ export async function uploadPdfDirect({
       },
       signal,
       body: JSON.stringify({
+        uploadId,
         blobUrl: blob.url,
         blobPathname: blob.pathname,
         fileName: file.name,
@@ -98,10 +218,10 @@ export async function uploadPdfDirect({
 
     const payload = await readJsonSafe(completeResponse);
     if (!completeResponse.ok) {
-      throw new Error(payload?.error || `PDF processing failed (${completeResponse.status}).`);
+      throw new Error(payload?.error || `Document save/verification failed (${completeResponse.status}).`);
     }
 
-    onPhaseChange?.('completed');
+    onPhaseChange?.(payload?.ocrPending ? 'processing' : 'completed');
     return payload as UploadPdfResult;
   } catch (err: any) {
     if (err?.name === 'AbortError' || signal?.aborted) {
@@ -109,38 +229,36 @@ export async function uploadPdfDirect({
     }
 
     const message = String(err?.message || '');
-    const blobUnconfigured =
+    const blobTokenUnavailable =
+      message.includes('Failed to retrieve the client token') ||
       message.includes('not configured') ||
       message.includes('BLOB_READ_WRITE_TOKEN') ||
-      message.includes('503');
+      message.includes('503') ||
+      message.includes('404') ||
+      message.includes('Failed to fetch');
 
-    // Local development fallback when Blob storage is not configured and file fits within 4.4 MB.
-    if (blobUnconfigured && file.size <= LEGACY_SERVERLESS_LIMIT) {
-      onPhaseChange?.('processing');
-      const form = new FormData();
-      form.append('file', file);
-      if (projectId) form.append('projectId', projectId);
-      if (title) form.append('title', title);
+    if (blobTokenUnavailable) {
+      blobKnownUnavailable = true;
+    }
 
-      const fallbackResponse = await fetch('/api/papers/upload', {
-        method: 'POST',
-        headers: authHeaders,
+    if (blobTokenUnavailable && (file.size <= LEGACY_SERVERLESS_LIMIT || isLocalhost)) {
+      return uploadViaServerForm({
+        file,
+        projectId,
+        title,
+        authHeaders,
         signal,
-        body: form,
+        onPhaseChange,
+        onProgress,
       });
-      if (fallbackResponse.status === 413) {
-        throw new Error('Upload failed: file exceeded the server payload limit. Configure BLOB_READ_WRITE_TOKEN for direct cloud uploads.');
-      }
-      const fallbackPayload = await readJsonSafe(fallbackResponse);
-      if (!fallbackResponse.ok) {
-        throw new Error(fallbackPayload?.error || `PDF upload failed (${fallbackResponse.status}).`);
-      }
-      onPhaseChange?.('completed');
-      onProgress?.(100);
-      return fallbackPayload as UploadPdfResult;
     }
 
     onPhaseChange?.('failed');
+    if (blobTokenUnavailable && file.size > LEGACY_SERVERLESS_LIMIT) {
+      throw new Error(
+        'PDFs larger than 4.4 MB require BLOB_READ_WRITE_TOKEN in Vercel Environment Variables (Storage → Blob).',
+      );
+    }
     throw err;
   }
 }

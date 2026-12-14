@@ -1,4 +1,4 @@
-import { del } from '@vercel/blob';
+import { del, head } from '@vercel/blob';
 
 const ALLOWED_BLOB_HOST_SUFFIXES = ['.public.blob.vercel-storage.com', '.blob.vercel-storage.com'];
 
@@ -23,7 +23,7 @@ export async function fetchPdfBufferFromUrl(blobUrl: string): Promise<Buffer> {
     headers.Authorization = `Bearer ${process.env.BLOB_READ_WRITE_TOKEN}`;
   }
 
-  const response = await fetch(blobUrl, { headers });
+  const response = await fetch(blobUrl, { headers, signal: AbortSignal.timeout(25_000) });
   if (!response.ok) {
     throw new Error(`Could not retrieve stored PDF from Blob storage (${response.status}).`);
   }
@@ -45,6 +45,20 @@ export async function fetchPdfBufferFromPaper(paper: {
     return fetchPdfBufferFromUrl(paper.blobUrl);
   }
   return null;
+}
+
+export async function verifyBlobObjectExists(blobUrl: string): Promise<{ size: number; contentType: string; pathname: string } | null> {
+  if (!isValidVercelBlobUrl(blobUrl) || !process.env.BLOB_READ_WRITE_TOKEN) return null;
+  try {
+    const meta = await head(blobUrl, { token: process.env.BLOB_READ_WRITE_TOKEN });
+    return {
+      size: meta.size,
+      contentType: meta.contentType,
+      pathname: meta.pathname,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function deleteBlobSafely(blobUrl?: string | null): Promise<void> {

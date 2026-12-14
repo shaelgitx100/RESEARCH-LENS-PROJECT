@@ -10,7 +10,6 @@ import { AiFeatureResult, Analysis, LiteratureReviewDocument, Paper, Project, Qu
 import { PendingRegistration } from '../Models/PendingRegistration.js';
 import { ACTIVE_JOB_STATUSES, ProcessingJob } from '../Models/ProcessingJob.js';
 import { advanceProcessingJobStep, cancelProcessingJob, enqueuePaperJob, retryProcessingJob } from '../Services/paperJobService.js';
-import { assertValidPdfBuffer, extractPdfPagesAndMetadata } from '../Utils/pdfExtraction.js';
 import { ResearchGap } from '../Models/ResearchGap.js';
 import { Citation } from '../Models/Citation.js';
 import Annotation from '../Models/Annotation.js';
@@ -39,7 +38,9 @@ import { compareSavedPapers } from '../AI/Services/comparisonAnalysis.service.js
 import { generateFeatureResult } from '../AI/Services/featureGeneration.service.js';
 import { extractScannedPdfTextWithGemini, renderPdfPageImage } from '../AI/Services/visualIntelligence.service.js';
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
-import { deleteBlobSafely, fetchPdfBufferFromPaper, fetchPdfBufferFromUrl, isValidVercelBlobUrl } from '../Services/blobPdfService.js';
+import { deleteBlobSafely, fetchPdfBufferFromPaper, fetchPdfBufferFromUrl, isValidVercelBlobUrl, verifyBlobObjectExists } from '../Services/blobPdfService.js';
+import { assertValidPdfBuffer, extractPdfPagesAndMetadata, PDF_LIMITS } from '../Utils/pdfExtraction.js';
+import { logPipelineEvent } from '../Utils/pipelineErrors.js';
 import { sendPasswordResetCode, sendRegistrationOtpEmail } from '../Services/emailService.js';
 import { createWorkspace, deleteResearchProject, deleteWorkspace, renameWorkspace, resolveWorkspace } from '../Services/workspaceService.js';
 import { initialLiteratureReviewSections, isValidEditorDocument, sourceContainsEvidenceQuote } from '../Services/literatureReviewWorkspaceService.js';
@@ -1492,7 +1493,7 @@ async function extractPdfDocumentData(buffer: Buffer, originalName: string, requ
   }
 }
 
-router.post('/papers/blob/token', requireDatabase, (req, res, next) => {
+router.post('/papers/blob/token', requireDatabase, heavyLimiter, (req, res, next) => {
   if ((req.body as HandleUploadBody | undefined)?.type === 'blob.upload-completed') return next();
   return authenticate(req, res, next);
 }, wrap(async (req, res) => {
@@ -1506,13 +1507,14 @@ router.post('/papers/blob/token', requireDatabase, (req, res, next) => {
       request: req,
       token: process.env.BLOB_READ_WRITE_TOKEN,
       onBeforeGenerateToken: async (pathname, clientPayload) => {
-        if (!pathname.toLowerCase().endsWith('.pdf')) {
-          throw new Error('Only PDF files are allowed.');
+        if (!pathname.startsWith('papers/') || pathname.includes('..') || !pathname.toLowerCase().endsWith('.pdf')) {
+          throw new Error('Invalid PDF upload path. Only .pdf files under papers/ are allowed.');
         }
         if (clientPayload) {
-          const parsed = JSON.parse(clientPayload) as { fileSize?: number; projectId?: string };
-          if (typeof parsed.fileSize === 'number' && parsed.fileSize > 50 * 1024 * 1024) {
-            throw new Error('PDF exceeds the 50 MB maximum upload limit.');
+          const parsed = JSON.parse(clientPayload) as { fileSize?: number; projectId?: string; uploadId?: string };
+          if (typeof parsed.fileSize === 'number' && parsed.fileSize > PDF_LIMITS.maxSizeBytes) {
+            const mb = Math.round(PDF_LIMITS.maxSizeBytes / (1024 * 1024));
+            throw new Error(`PDF exceeds the ${mb} MB maximum upload limit.`);
           }
           if (parsed.projectId && !await Project.exists({ _id: parsed.projectId, ownerId: req.userId, workspaceId: req.workspaceId })) {
             throw new Error('Project not found.');
@@ -1520,7 +1522,7 @@ router.post('/papers/blob/token', requireDatabase, (req, res, next) => {
         }
         return {
           allowedContentTypes: ['application/pdf'],
-          maximumSizeInBytes: 50 * 1024 * 1024,
+          maximumSizeInBytes: PDF_LIMITS.maxSizeBytes,
           addRandomSuffix: true,
           tokenPayload: JSON.stringify({
             userId: req.userId,
@@ -1535,8 +1537,14 @@ router.post('/papers/blob/token', requireDatabase, (req, res, next) => {
     return res.status(200).json(jsonResponse);
   } catch (err: any) {
     const message = err?.message || 'Could not authorize PDF upload.';
-    const status = message.includes('allowed') || message.includes('limit') || message.includes('Project') ? 400 : 400;
-    return res.status(status).json({ error: message });
+    logPipelineEvent('warn', 'blob_token_rejected', {
+      userId: req.userId,
+      stage: 'authorization',
+      category: 'UPLOAD_ERROR',
+      httpStatus: 400,
+      detail: message,
+    });
+    return res.status(400).json({ error: message });
   }
 }));
 
@@ -1545,6 +1553,7 @@ const blobCompleteSchema = z.object({
   blobPathname: z.string().min(1).max(500).optional(),
   fileName: z.string().min(1).max(260),
   fileSize: z.number().int().positive().max(50 * 1024 * 1024).optional(),
+  uploadId: z.string().max(120).optional(),
   title: z.string().max(500).optional(),
   projectId: z.string().min(1).optional(),
 });
@@ -1563,10 +1572,29 @@ router.post('/papers/blob/complete', requireDatabase, authenticate, wrap(async (
     return res.status(404).json({ error: 'Project not found.' });
   }
 
+  // Idempotency guard: avoid duplicate MongoDB records on retries or double-submits.
+  const duplicateFilter = data.uploadId
+    ? { $or: [{ uploadId: data.uploadId }, { blobUrl: data.blobUrl }] }
+    : { blobUrl: data.blobUrl };
+  const existing = await Paper.findOne({
+    ownerId: req.userId,
+    workspaceId: req.workspaceId,
+    ...duplicateFilter,
+  }).lean() as any;
+  if (existing) {
+    return res.status(200).json({
+      paper: existing,
+      deduplicated: true,
+      characters: existing.extractedText?.length || 0,
+      pages: existing.pageCount || 1,
+      ocrApplied: false,
+    });
+  }
+
   let paperCreated = false;
   try {
     const buffer = await fetchPdfBufferFromUrl(data.blobUrl);
-    assertValidPdfBuffer(buffer, 50 * 1024 * 1024);
+    assertValidPdfBuffer(buffer, PDF_LIMITS.maxSizeBytes);
     const extracted = await extractPdfPagesAndMetadata(buffer, data.fileName, data.title);
     const needsAsyncOcr = extracted.isScanned || (extracted.isMixed && extracted.scannedPages.length > 0);
 
@@ -1578,6 +1606,11 @@ router.post('/papers/blob/complete', requireDatabase, authenticate, wrap(async (
       blobUrl: data.blobUrl,
       blobPathname: data.blobPathname,
       fileSize: data.fileSize ?? buffer.length,
+      mimeType: 'application/pdf',
+      storageProvider: 'vercel_blob',
+      uploadId: data.uploadId,
+      uploadStatus: 'uploaded',
+      uploadedAt: new Date(),
       processingStatus: needsAsyncOcr ? 'processing' : 'completed',
       ...(Object.keys(extracted.identifiers).length ? { discoveredIdentifiers: extracted.identifiers } : {}),
       metadataStatus: 'pending',
@@ -1775,18 +1808,18 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
   const projectId = req.body.projectId ? z.string().min(1).parse(req.body.projectId) : undefined;
   if (projectId && !await Project.exists({ _id: projectId, ownerId: req.userId, workspaceId: req.workspaceId })) return res.status(404).json({ error: 'Project not found.' });
 
-  const extracted = await extractPdfDocumentData(req.file.buffer, req.file.originalname, req.body.title);
-  if (!extracted) {
-    return res.status(422).json({
-      error: 'No selectable text was found and automatic OCR could not extract text from this PDF. Try a smaller/clearer PDF or paste the abstract manually.',
-    });
-  }
+  const extracted = await extractPdfPagesAndMetadata(req.file.buffer, req.file.originalname, req.body.title);
+  const needsAsyncOcr = extracted.isScanned || (extracted.isMixed && extracted.scannedPages.length > 0);
   const storePdfBinary = req.file.buffer.length <= 10 * 1024 * 1024;
   const paper = await Paper.create({
     title: extracted.title, authors: extracted.authors,
     source: 'PDF upload', fileName: req.file.originalname,
     fileSize: req.file.buffer.length,
-    processingStatus: 'completed',
+    mimeType: 'application/pdf',
+    storageProvider: 'mongodb',
+    uploadStatus: 'uploaded',
+    uploadedAt: new Date(),
+    processingStatus: needsAsyncOcr ? 'processing' : 'completed',
     ...(Object.keys(extracted.identifiers).length ? { discoveredIdentifiers: extracted.identifiers } : {}),
     metadataStatus: 'pending', metadataAttempts: 0,
     extractedText: extracted.extractedText,
@@ -1795,8 +1828,44 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
     pageCount: extracted.totalPages,
     ...(projectId ? { projectId } : {}), workspaceId: req.workspaceId, ownerId: req.userId,
   });
+
+  if (needsAsyncOcr) {
+    const { job } = await enqueuePaperJob({
+      userId: String(req.userId),
+      workspaceId: String(req.workspaceId),
+      paperId: String(paper._id),
+      fileId: req.file.originalname,
+      jobType: 'pdf_pipeline',
+    });
+    await ProcessingJob.updateOne(
+      { jobId: job.jobId },
+      {
+        $set: {
+          status: 'OCR_REQUIRED',
+          currentStage: 'performing_ocr',
+          progress: 35,
+          'processingMetadata.totalPages': extracted.totalPages,
+          'processingMetadata.isScanned': extracted.isScanned,
+          'processingMetadata.isMixed': extracted.isMixed,
+          'processingMetadata.scannedPages': extracted.scannedPages,
+          'processingMetadata.ocrPagesCompleted': [],
+          'processingMetadata.extractedCharacters': extracted.extractedText.length,
+        },
+      },
+    );
+    const updatedJob = await ProcessingJob.findOne({ jobId: job.jobId }).lean();
+    return res.status(202).json({
+      paper,
+      job: updatedJob,
+      ocrPending: true,
+      characters: extracted.extractedText.length,
+      pages: extracted.totalPages,
+      ocrApplied: false,
+    });
+  }
+
   enqueuePaperEnrichment(String(req.userId), String(paper._id));
-  return res.status(201).json({ paper, characters: extracted.extractedText.length, pages: extracted.totalPages, ocrApplied: extracted.ocrApplied });
+  return res.status(201).json({ paper, characters: extracted.extractedText.length, pages: extracted.totalPages, ocrApplied: false });
 }));
 router.get('/papers', requireDatabase, authenticate, wrap(async (req, res) =>
   res.json({ items: await Paper.find({ ownerId: req.userId, workspaceId: req.workspaceId }).sort({ createdAt: -1 }).limit(100) })));

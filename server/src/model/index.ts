@@ -56,7 +56,12 @@ const paperSchema = new Schema({
   read: { type: Boolean, default: false }, fileName: String, extractedText: String,
   pdfData: { type: Buffer, select: false }, hasPdf: { type: Boolean, default: false }, pageCount: Number,
   blobUrl: String, blobPathname: String, fileSize: Number,
-  processingStatus: { type: String, enum: ['uploading', 'processing', 'completed', 'failed'], default: 'completed' },
+  mimeType: { type: String, default: 'application/pdf' },
+  storageProvider: { type: String, enum: ['vercel_blob', 'mongodb', 'external'], default: 'vercel_blob' },
+  uploadId: { type: String, index: true, sparse: true },
+  uploadStatus: { type: String, enum: ['pending_upload', 'uploading', 'uploaded', 'failed'], default: 'uploaded' },
+  uploadedAt: Date,
+  processingStatus: { type: String, enum: ['pending_upload', 'uploading', 'uploaded', 'processing', 'completed', 'failed'], default: 'completed' },
 }, { timestamps: true });
 paperSchema.index({ citationCount: -1, publicationYear: -1 });
 
