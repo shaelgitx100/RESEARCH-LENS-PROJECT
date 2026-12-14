@@ -53,10 +53,16 @@ function uploadViaServerForm(params: {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/papers/upload');
+    xhr.timeout = 45_000;
     Object.entries(params.authHeaders).forEach(([k, v]) => xhr.setRequestHeader(k, v));
 
     const abortHandler = () => xhr.abort();
     params.signal?.addEventListener('abort', abortHandler, { once: true });
+
+    xhr.ontimeout = () => {
+      params.signal?.removeEventListener('abort', abortHandler);
+      reject(new Error('Upload timed out after 45 seconds. Please check your connection and retry.'));
+    };
 
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable) {
@@ -177,44 +183,66 @@ export async function uploadPdfDirect({
 
   try {
     onPhaseChange?.('uploading');
-    const blob = await upload(`papers/${uploadId}-${safeName}`, file, {
-      access: 'public',
-      handleUploadUrl: '/api/papers/blob/token',
-      headers: authHeaders,
-      clientPayload: JSON.stringify({ uploadId, fileSize: file.size, projectId }),
-      multipart: file.size > 4 * 1024 * 1024,
-      abortSignal: signal,
-      onUploadProgress: (progressEvent) => {
-        const pct = Math.min(100, Math.round(progressEvent.percentage));
-        onProgress?.(pct, {
-          percentage: pct,
-          loadedBytes: progressEvent.loaded ?? Math.round((pct / 100) * file.size),
-          totalBytes: progressEvent.total ?? file.size,
-        });
-      },
-    });
+    const uploadController = new AbortController();
+    const onCallerAbort = () => uploadController.abort();
+    signal?.addEventListener('abort', onCallerAbort, { once: true });
+    const uploadTimeoutId = window.setTimeout(() => uploadController.abort(), 60_000);
+
+    let blob: { url: string; pathname: string };
+    try {
+      blob = await upload(`papers/${uploadId}-${safeName}`, file, {
+        access: 'public',
+        handleUploadUrl: '/api/papers/blob/token',
+        headers: authHeaders,
+        clientPayload: JSON.stringify({ uploadId, fileSize: file.size, projectId }),
+        multipart: file.size > 4 * 1024 * 1024,
+        abortSignal: uploadController.signal,
+        onUploadProgress: (progressEvent) => {
+          const pct = Math.min(100, Math.round(progressEvent.percentage));
+          onProgress?.(pct, {
+            percentage: pct,
+            loadedBytes: progressEvent.loaded ?? Math.round((pct / 100) * file.size),
+            totalBytes: progressEvent.total ?? file.size,
+          });
+        },
+      });
+    } finally {
+      window.clearTimeout(uploadTimeoutId);
+      signal?.removeEventListener('abort', onCallerAbort);
+    }
 
     onPhaseChange?.('verifying');
     onProgress?.(100, { percentage: 100, loadedBytes: file.size, totalBytes: file.size });
 
     onPhaseChange?.('saving');
-    const completeResponse = await fetch('/api/papers/blob/complete', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...authHeaders,
-      },
-      signal,
-      body: JSON.stringify({
-        uploadId,
-        blobUrl: blob.url,
-        blobPathname: blob.pathname,
-        fileName: file.name,
-        fileSize: file.size,
-        title,
-        projectId,
-      }),
-    });
+    const completeController = new AbortController();
+    const onCompleteCallerAbort = () => completeController.abort();
+    signal?.addEventListener('abort', onCompleteCallerAbort, { once: true });
+    const completeTimeoutId = window.setTimeout(() => completeController.abort(), 25_000);
+
+    let completeResponse: Response;
+    try {
+      completeResponse = await fetch('/api/papers/blob/complete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders,
+        },
+        signal: completeController.signal,
+        body: JSON.stringify({
+          uploadId,
+          blobUrl: blob.url,
+          blobPathname: blob.pathname,
+          fileName: file.name,
+          fileSize: file.size,
+          title,
+          projectId,
+        }),
+      });
+    } finally {
+      window.clearTimeout(completeTimeoutId);
+      signal?.removeEventListener('abort', onCompleteCallerAbort);
+    }
 
     const payload = await readJsonSafe(completeResponse);
     if (!completeResponse.ok) {
@@ -224,8 +252,12 @@ export async function uploadPdfDirect({
     onPhaseChange?.(payload?.ocrPending ? 'processing' : 'completed');
     return payload as UploadPdfResult;
   } catch (err: any) {
-    if (err?.name === 'AbortError' || signal?.aborted) {
+    if (signal?.aborted) {
       throw new Error('Upload cancelled.');
+    }
+    if (err?.name === 'AbortError') {
+      onPhaseChange?.('failed');
+      throw new Error('Upload timed out. Please check your connection and click Retry.');
     }
 
     const message = String(err?.message || '');

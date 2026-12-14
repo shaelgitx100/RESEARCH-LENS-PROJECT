@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { PendingRegistration } from '../Models/PendingRegistration.js';
+import { sendRegistrationOtpEmail } from '../Services/emailService.js';
 import {
   deleteBlobSafely,
   fetchPdfBufferFromPaper,
@@ -40,8 +42,7 @@ describe('Vercel Blob PDF service', () => {
 });
 
 describe('PendingRegistration & Email OTP security invariants', () => {
-  it('validates PendingRegistration schema fields and TTL index', async () => {
-    const { PendingRegistration } = await import('../Models/PendingRegistration.js');
+  it('validates PendingRegistration schema fields and TTL index', () => {
     const schemaPaths = PendingRegistration.schema.paths;
     expect(schemaPaths.email).toBeDefined();
     expect(schemaPaths.otpHash).toBeDefined();
@@ -55,8 +56,7 @@ describe('PendingRegistration & Email OTP security invariants', () => {
     expect(hasTtl).toBe(true);
   });
 
-  it('exposes sendRegistrationOtpEmail helper', async () => {
-    const emailService = await import('../Services/emailService.js');
-    expect(typeof emailService.sendRegistrationOtpEmail).toBe('function');
+  it('exposes sendRegistrationOtpEmail helper', () => {
+    expect(typeof sendRegistrationOtpEmail).toBe('function');
   });
 });

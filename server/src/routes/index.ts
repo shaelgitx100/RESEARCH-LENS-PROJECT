@@ -1593,9 +1593,100 @@ router.post('/papers/blob/complete', requireDatabase, authenticate, wrap(async (
 
   let paperCreated = false;
   try {
+    const isLargePdf = (data.fileSize ?? 0) > 6 * 1024 * 1024;
+    if (isLargePdf) {
+      const fallbackTitle = (data.title || data.fileName.replace(/\.pdf$/i, '')).slice(0, 500);
+      const paper = await Paper.create({
+        title: fallbackTitle,
+        authors: [],
+        source: 'PDF upload',
+        fileName: data.fileName,
+        blobUrl: data.blobUrl,
+        blobPathname: data.blobPathname,
+        fileSize: data.fileSize,
+        mimeType: 'application/pdf',
+        storageProvider: 'vercel_blob',
+        uploadId: data.uploadId,
+        uploadStatus: 'uploaded',
+        uploadedAt: new Date(),
+        processingStatus: 'processing',
+        metadataStatus: 'pending',
+        metadataAttempts: 0,
+        extractedText: '',
+        hasPdf: true,
+        ...(data.projectId ? { projectId: data.projectId } : {}),
+        workspaceId: req.workspaceId,
+        ownerId: req.userId,
+      });
+      paperCreated = true;
+      const { job } = await enqueuePaperJob({
+        userId: String(req.userId),
+        workspaceId: String(req.workspaceId),
+        paperId: String(paper._id),
+        fileId: data.blobPathname || data.blobUrl,
+        jobType: 'pdf_pipeline',
+      });
+      return res.status(202).json({
+        paper,
+        job,
+        ocrPending: true,
+        extractionPending: true,
+        characters: 0,
+        pages: 1,
+        ocrApplied: false,
+      });
+    }
+
     const buffer = await fetchPdfBufferFromUrl(data.blobUrl);
     assertValidPdfBuffer(buffer, PDF_LIMITS.maxSizeBytes);
-    const extracted = await extractPdfPagesAndMetadata(buffer, data.fileName, data.title);
+    const extracted = await Promise.race([
+      extractPdfPagesAndMetadata(buffer, data.fileName, data.title),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 12_000)),
+    ]);
+
+    if (!extracted) {
+      const fallbackTitle = (data.title || data.fileName.replace(/\.pdf$/i, '')).slice(0, 500);
+      const paper = await Paper.create({
+        title: fallbackTitle,
+        authors: [],
+        source: 'PDF upload',
+        fileName: data.fileName,
+        blobUrl: data.blobUrl,
+        blobPathname: data.blobPathname,
+        fileSize: data.fileSize ?? buffer.length,
+        mimeType: 'application/pdf',
+        storageProvider: 'vercel_blob',
+        uploadId: data.uploadId,
+        uploadStatus: 'uploaded',
+        uploadedAt: new Date(),
+        processingStatus: 'processing',
+        metadataStatus: 'pending',
+        metadataAttempts: 0,
+        extractedText: '',
+        hasPdf: true,
+        ...(data.projectId ? { projectId: data.projectId } : {}),
+        workspaceId: req.workspaceId,
+        ownerId: req.userId,
+      });
+      paperCreated = true;
+      const { job } = await enqueuePaperJob({
+        userId: String(req.userId),
+        workspaceId: String(req.workspaceId),
+        paperId: String(paper._id),
+        fileId: data.blobPathname || data.blobUrl,
+        jobType: 'pdf_pipeline',
+      });
+      return res.status(202).json({
+        paper,
+        job,
+        ocrPending: true,
+        extractionPending: true,
+        characters: 0,
+        pages: 1,
+        ocrApplied: false,
+      });
+    }
+
     const needsAsyncOcr = extracted.isScanned || (extracted.isMixed && extracted.scannedPages.length > 0);
 
     const paper = await Paper.create({
