@@ -1,5 +1,3 @@
-import { upload } from '@vercel/blob/client';
-
 export type PdfUploadPhase =
   | 'idle'
   | 'authorizing'
@@ -38,8 +36,15 @@ export interface UploadPdfResult {
 }
 
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
-const LEGACY_SERVERLESS_LIMIT = 4.4 * 1024 * 1024;
-let blobKnownUnavailable = false;
+const SINGLE_REQUEST_LIMIT = 3.8 * 1024 * 1024;
+const CHUNK_SIZE_BYTES = 2.5 * 1024 * 1024;
+
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 function uploadViaServerForm(params: {
   file: File;
@@ -53,7 +58,7 @@ function uploadViaServerForm(params: {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/papers/upload');
-    xhr.timeout = 45_000;
+    xhr.timeout = 55_000;
     Object.entries(params.authHeaders).forEach(([k, v]) => xhr.setRequestHeader(k, v));
 
     const abortHandler = () => xhr.abort();
@@ -61,7 +66,7 @@ function uploadViaServerForm(params: {
 
     xhr.ontimeout = () => {
       params.signal?.removeEventListener('abort', abortHandler);
-      reject(new Error('Upload timed out after 45 seconds. Please check your connection and retry.'));
+      reject(new Error('Upload timed out after 55 seconds. Please check your connection and retry.'));
     };
 
     xhr.upload.onprogress = (ev) => {
@@ -84,10 +89,6 @@ function uploadViaServerForm(params: {
         payload = JSON.parse(xhr.responseText);
       } catch {
         payload = { error: xhr.responseText || `Upload failed (${xhr.status})` };
-      }
-      if (xhr.status === 413) {
-        reject(new Error('Upload failed (413): file exceeded Vercel’s 4.5 MB payload limit. Configure BLOB_READ_WRITE_TOKEN for direct cloud uploads.'));
-        return;
       }
       if (xhr.status >= 200 && xhr.status < 300) {
         params.onPhaseChange?.(payload?.ocrPending ? 'processing' : 'completed');
@@ -115,20 +116,66 @@ function uploadViaServerForm(params: {
   });
 }
 
-async function readJsonSafe(response: Response) {
-  const text = await response.text();
-  try {
-    return JSON.parse(text);
-  } catch {
-    return { error: text || `Request failed (${response.status})` };
-  }
-}
+function sendChunkXhr(params: {
+  chunk: Blob;
+  uploadId: string;
+  chunkIndex: number;
+  totalChunks: number;
+  authHeaders: Record<string, string>;
+  signal?: AbortSignal;
+  onChunkProgress: (loadedInChunk: number) => void;
+}): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/papers/upload/chunk');
+    xhr.timeout = 40_000;
+    Object.entries(params.authHeaders).forEach(([k, v]) => xhr.setRequestHeader(k, v));
 
-export function formatFileSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    const abortHandler = () => xhr.abort();
+    params.signal?.addEventListener('abort', abortHandler, { once: true });
+
+    xhr.ontimeout = () => {
+      params.signal?.removeEventListener('abort', abortHandler);
+      reject(new Error('Chunk upload timed out. Please retry.'));
+    };
+
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable) {
+        params.onChunkProgress(ev.loaded);
+      }
+    };
+
+    xhr.onload = () => {
+      params.signal?.removeEventListener('abort', abortHandler);
+      if (xhr.status >= 200 && xhr.status < 300) {
+        params.onChunkProgress(params.chunk.size);
+        resolve();
+      } else {
+        let payload: any = {};
+        try {
+          payload = JSON.parse(xhr.responseText);
+        } catch {}
+        reject(new Error(payload?.error || `Chunk upload failed (${xhr.status}).`));
+      }
+    };
+
+    xhr.onerror = () => {
+      params.signal?.removeEventListener('abort', abortHandler);
+      reject(new Error('Network error while uploading PDF chunk.'));
+    };
+
+    xhr.onabort = () => {
+      params.signal?.removeEventListener('abort', abortHandler);
+      reject(new Error('Upload cancelled.'));
+    };
+
+    const form = new FormData();
+    form.append('chunk', params.chunk, `chunk-${params.chunkIndex}.pdf`);
+    form.append('uploadId', params.uploadId);
+    form.append('chunkIndex', String(params.chunkIndex));
+    form.append('totalChunks', String(params.totalChunks));
+    xhr.send(form);
+  });
 }
 
 export async function uploadPdfDirect({
@@ -157,19 +204,17 @@ export async function uploadPdfDirect({
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
 
-  onPhaseChange?.('authorizing');
-  onProgress?.(0, { percentage: 0, loadedBytes: 0, totalBytes: file.size });
-
   const authHeaders: Record<string, string> = {};
   if (headers.Authorization) authHeaders.Authorization = headers.Authorization;
   if (headers['X-Workspace-Id']) authHeaders['X-Workspace-Id'] = headers['X-Workspace-Id'];
 
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
   const isLocalhost =
     typeof window !== 'undefined' &&
     ['localhost', '127.0.0.1', '0.0.0.0', '::1', '[::1]'].includes(window.location.hostname.toLowerCase());
 
-  if (isLocalhost || (blobKnownUnavailable && file.size <= LEGACY_SERVERLESS_LIMIT)) {
+  if (file.size <= SINGLE_REQUEST_LIMIT || isLocalhost) {
+    onPhaseChange?.('uploading');
+    onProgress?.(0, { percentage: 0, loadedBytes: 0, totalBytes: file.size });
     return uploadViaServerForm({
       file,
       projectId,
@@ -181,116 +226,86 @@ export async function uploadPdfDirect({
     });
   }
 
+  // Chunked upload for PDFs > 3.8 MB on Vercel (each chunk is <= 2.5 MB, safely under Vercel's 4.5 MB limit).
+  const totalChunks = Math.ceil(file.size / CHUNK_SIZE_BYTES);
+  let completedBytes = 0;
+
   try {
     onPhaseChange?.('uploading');
-    const uploadController = new AbortController();
-    const onCallerAbort = () => uploadController.abort();
-    signal?.addEventListener('abort', onCallerAbort, { once: true });
-    const uploadTimeoutId = window.setTimeout(() => uploadController.abort(), 120_000);
+    onProgress?.(0, { percentage: 0, loadedBytes: 0, totalBytes: file.size });
 
-    let blob: { url: string; pathname: string };
-    try {
-      blob = await upload(`papers/${uploadId}-${safeName}`, file, {
-        access: 'public',
-        contentType: 'application/pdf',
-        handleUploadUrl: '/api/papers/blob/token',
-        headers: authHeaders,
-        clientPayload: JSON.stringify({ uploadId, fileSize: file.size, projectId }),
-        multipart: file.size > 4 * 1024 * 1024,
-        abortSignal: uploadController.signal,
-        onUploadProgress: (progressEvent) => {
-          const pct = Math.min(100, Math.round(progressEvent.percentage));
-          onProgress?.(pct, {
-            percentage: pct,
-            loadedBytes: progressEvent.loaded ?? Math.round((pct / 100) * file.size),
-            totalBytes: progressEvent.total ?? file.size,
-          });
+    for (let i = 0; i < totalChunks; i += 1) {
+      if (signal?.aborted) throw new Error('Upload cancelled.');
+      const start = i * CHUNK_SIZE_BYTES;
+      const end = Math.min(file.size, start + CHUNK_SIZE_BYTES);
+      const chunk = file.slice(start, end);
+
+      await sendChunkXhr({
+        chunk,
+        uploadId,
+        chunkIndex: i,
+        totalChunks,
+        authHeaders,
+        signal,
+        onChunkProgress: (loadedInChunk) => {
+          const totalLoaded = Math.min(file.size, completedBytes + loadedInChunk);
+          const pct = Math.min(99, Math.round((totalLoaded / file.size) * 100));
+          onProgress?.(pct, { percentage: pct, loadedBytes: totalLoaded, totalBytes: file.size });
         },
       });
-    } finally {
-      window.clearTimeout(uploadTimeoutId);
-      signal?.removeEventListener('abort', onCallerAbort);
+      completedBytes += chunk.size;
     }
 
-    onPhaseChange?.('verifying');
+    onPhaseChange?.('saving');
     onProgress?.(100, { percentage: 100, loadedBytes: file.size, totalBytes: file.size });
 
-    onPhaseChange?.('saving');
-    const completeController = new AbortController();
-    const onCompleteCallerAbort = () => completeController.abort();
-    signal?.addEventListener('abort', onCompleteCallerAbort, { once: true });
-    const completeTimeoutId = window.setTimeout(() => completeController.abort(), 25_000);
+    const finalizeController = new AbortController();
+    const onCallerAbort = () => finalizeController.abort();
+    signal?.addEventListener('abort', onCallerAbort, { once: true });
+    const finalizeTimeout = window.setTimeout(() => finalizeController.abort(), 35_000);
 
-    let completeResponse: Response;
+    let finalizeResponse: Response;
     try {
-      completeResponse = await fetch('/api/papers/blob/complete', {
+      finalizeResponse = await fetch('/api/papers/upload/finalize', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...authHeaders,
         },
-        signal: completeController.signal,
+        signal: finalizeController.signal,
         body: JSON.stringify({
           uploadId,
-          blobUrl: blob.url,
-          blobPathname: blob.pathname,
           fileName: file.name,
           fileSize: file.size,
+          totalChunks,
           title,
           projectId,
         }),
       });
     } finally {
-      window.clearTimeout(completeTimeoutId);
-      signal?.removeEventListener('abort', onCompleteCallerAbort);
+      window.clearTimeout(finalizeTimeout);
+      signal?.removeEventListener('abort', onCallerAbort);
     }
 
-    const payload = await readJsonSafe(completeResponse);
-    if (!completeResponse.ok) {
-      throw new Error(payload?.error || `Document save/verification failed (${completeResponse.status}).`);
+    const text = await finalizeResponse.text();
+    let payload: any = {};
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = { error: text || `Finalize failed (${finalizeResponse.status})` };
+    }
+
+    if (!finalizeResponse.ok) {
+      throw new Error(payload?.error || `Could not save uploaded PDF (${finalizeResponse.status}).`);
     }
 
     onPhaseChange?.(payload?.ocrPending ? 'processing' : 'completed');
     return payload as UploadPdfResult;
   } catch (err: any) {
-    if (signal?.aborted) {
-      throw new Error('Upload cancelled.');
-    }
-
-    const message = String(err?.message || '');
-    const blobAbortedOrUnavailable =
-      err?.name === 'AbortError' ||
-      err?.name === 'BlobRequestAbortedError' ||
-      message.includes('request was aborted') ||
-      message.includes('Failed to retrieve the client token') ||
-      message.includes('not configured') ||
-      message.includes('BLOB_READ_WRITE_TOKEN') ||
-      message.includes('503') ||
-      message.includes('404') ||
-      message.includes('Failed to fetch');
-
-    if (blobAbortedOrUnavailable && (file.size <= LEGACY_SERVERLESS_LIMIT || isLocalhost)) {
-      return uploadViaServerForm({
-        file,
-        projectId,
-        title,
-        authHeaders,
-        signal,
-        onPhaseChange,
-        onProgress,
-      });
-    }
-
-    if (err?.name === 'AbortError' || err?.name === 'BlobRequestAbortedError' || message.includes('request was aborted')) {
-      onPhaseChange?.('failed');
-      throw new Error('Blob upload timed out or was interrupted. Please check your connection and click Retry.');
-    }
-
+    if (signal?.aborted) throw new Error('Upload cancelled.');
     onPhaseChange?.('failed');
-    if (blobAbortedOrUnavailable && file.size > LEGACY_SERVERLESS_LIMIT) {
-      throw new Error(
-        'PDFs larger than 4.4 MB require BLOB_READ_WRITE_TOKEN in Vercel Environment Variables (Storage → Blob).',
-      );
+    if (err?.name === 'AbortError') {
+      throw new Error('Finalizing PDF timed out. Please click Retry.');
     }
     throw err;
   }

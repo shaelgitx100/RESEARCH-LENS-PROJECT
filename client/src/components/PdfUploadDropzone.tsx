@@ -87,7 +87,7 @@ export default function PdfUploadDropzone({
         <>
           <Upload size={22} />
           <strong>Drag &amp; drop a PDF or click to upload</strong>
-          <span>PDF only · up to 25 MB · direct cloud upload &amp; automatic OCR</span>
+          <span>PDF only · up to 25 MB · automatic OCR for scanned PDFs</span>
         </>
       )}
 
