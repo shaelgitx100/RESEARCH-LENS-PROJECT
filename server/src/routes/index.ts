@@ -1502,9 +1502,12 @@ router.post('/papers/blob/token', requireDatabase, heavyLimiter, (req, res, next
   }
   const body = req.body as HandleUploadBody;
   try {
+    const requestWithFullPath = Object.assign(Object.create(Object.getPrototypeOf(req)), req, {
+      url: req.originalUrl || req.url,
+    });
     const jsonResponse = await handleUpload({
       body,
-      request: req,
+      request: requestWithFullPath,
       token: process.env.BLOB_READ_WRITE_TOKEN,
       onBeforeGenerateToken: async (pathname, clientPayload) => {
         if (!pathname.startsWith('papers/') || pathname.includes('..') || !pathname.toLowerCase().endsWith('.pdf')) {
@@ -1529,9 +1532,6 @@ router.post('/papers/blob/token', requireDatabase, heavyLimiter, (req, res, next
             workspaceId: req.workspaceId,
           }),
         };
-      },
-      onUploadCompleted: async () => {
-        // Paper record creation and text extraction occur in /api/papers/blob/complete.
       },
     });
     return res.status(200).json(jsonResponse);

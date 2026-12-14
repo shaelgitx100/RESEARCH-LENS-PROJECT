@@ -39,7 +39,6 @@ export interface UploadPdfResult {
 
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
 const LEGACY_SERVERLESS_LIMIT = 4.4 * 1024 * 1024;
-const DIRECT_UPLOAD_TIMEOUT_MS = 180_000;
 let blobKnownUnavailable = false;
 
 function uploadViaServerForm(params: {
@@ -182,21 +181,18 @@ export async function uploadPdfDirect({
     });
   }
 
-  let uploadTimedOut = false;
   try {
     onPhaseChange?.('uploading');
     const uploadController = new AbortController();
     const onCallerAbort = () => uploadController.abort();
     signal?.addEventListener('abort', onCallerAbort, { once: true });
-    const uploadTimeoutId = window.setTimeout(() => {
-      uploadTimedOut = true;
-      uploadController.abort();
-    }, DIRECT_UPLOAD_TIMEOUT_MS);
+    const uploadTimeoutId = window.setTimeout(() => uploadController.abort(), 120_000);
 
     let blob: { url: string; pathname: string };
     try {
       blob = await upload(`papers/${uploadId}-${safeName}`, file, {
         access: 'public',
+        contentType: 'application/pdf',
         handleUploadUrl: '/api/papers/blob/token',
         headers: authHeaders,
         clientPayload: JSON.stringify({ uploadId, fileSize: file.size, projectId }),
@@ -260,17 +256,12 @@ export async function uploadPdfDirect({
     if (signal?.aborted) {
       throw new Error('Upload cancelled.');
     }
-    const message = String(err?.message || '');
-    if (uploadTimedOut) {
-      onPhaseChange?.('failed');
-      throw new Error('Direct PDF upload timed out after 3 minutes. Check your connection and retry.');
-    }
-    if (err?.name === 'AbortError' || /request was aborted/i.test(message)) {
-      onPhaseChange?.('failed');
-      throw new Error('The connection to Vercel Blob was interrupted. Check your connection and retry the upload.');
-    }
 
-    const blobTokenUnavailable =
+    const message = String(err?.message || '');
+    const blobAbortedOrUnavailable =
+      err?.name === 'AbortError' ||
+      err?.name === 'BlobRequestAbortedError' ||
+      message.includes('request was aborted') ||
       message.includes('Failed to retrieve the client token') ||
       message.includes('not configured') ||
       message.includes('BLOB_READ_WRITE_TOKEN') ||
@@ -278,11 +269,7 @@ export async function uploadPdfDirect({
       message.includes('404') ||
       message.includes('Failed to fetch');
 
-    if (blobTokenUnavailable) {
-      blobKnownUnavailable = true;
-    }
-
-    if (blobTokenUnavailable && (file.size <= LEGACY_SERVERLESS_LIMIT || isLocalhost)) {
+    if (blobAbortedOrUnavailable && (file.size <= LEGACY_SERVERLESS_LIMIT || isLocalhost)) {
       return uploadViaServerForm({
         file,
         projectId,
@@ -294,8 +281,13 @@ export async function uploadPdfDirect({
       });
     }
 
+    if (err?.name === 'AbortError' || err?.name === 'BlobRequestAbortedError' || message.includes('request was aborted')) {
+      onPhaseChange?.('failed');
+      throw new Error('Blob upload timed out or was interrupted. Please check your connection and click Retry.');
+    }
+
     onPhaseChange?.('failed');
-    if (blobTokenUnavailable && file.size > LEGACY_SERVERLESS_LIMIT) {
+    if (blobAbortedOrUnavailable && file.size > LEGACY_SERVERLESS_LIMIT) {
       throw new Error(
         'PDFs larger than 4.4 MB require BLOB_READ_WRITE_TOKEN in Vercel Environment Variables (Storage → Blob).',
       );
