@@ -29,7 +29,7 @@ describe('Vercel Blob PDF service', () => {
 
   it('returns null when neither pdfData nor a valid blobUrl is present', async () => {
     await expect(fetchPdfBufferFromPaper({})).resolves.toBeNull();
-    await expect(fetchPdfBufferFromPaper({ blobUrl: 'https://evil.example.com/x.pdf' })).resolves.toBeNull();
+    await expect(fetchPdfBufferFromPaper({ blobUrl: 'https://evil.example.com/x.pdf' })).rejects.toThrow(/Invalid Vercel Blob PDF URL/i);
   });
 
   it('does not throw when deleteBlobSafely is called with missing token or invalid URL', async () => {

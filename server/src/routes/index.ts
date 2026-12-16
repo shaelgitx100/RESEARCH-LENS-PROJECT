@@ -2217,7 +2217,7 @@ router.get('/papers/:id/pages/:page', requireDatabase, authenticate, wrap(async 
     return res.status(400).json({ error: 'Invalid page number.' });
   }
   const paper = await Paper.findOne({ _id: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId })
-    .select('+pdfData blobUrl pageCount uploadId ownerId')
+    .select('+pdfData blobUrl blobPathname pageCount uploadId ownerId')
     .lean() as any;
   if (!paper) return res.status(404).json({ error: 'Paper not found.' });
   const buf = await fetchPdfBufferFromPaper(paper).catch(() => null);
