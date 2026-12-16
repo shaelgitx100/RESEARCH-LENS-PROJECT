@@ -1,0 +1,61 @@
+.sup-message-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  min-width: 0;
+}
+
+.sup-message-actions > span {
+  text-align: right;
+}
+
+.sup-delete-message {
+  display: inline-grid;
+  width: 30px;
+  height: 28px;
+  flex: 0 0 auto;
+  place-items: center;
+  color: #f4f5fb;
+  background: linear-gradient(155deg, #4b5368 0%, #272d3c 58%, #1c2230 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 8px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 2px 0 #111622,
+    0 4px 8px rgba(7, 10, 18, 0.28);
+  cursor: pointer;
+  transform: perspective(180px) rotateX(7deg);
+  transition: transform 160ms ease, color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+}
+
+.sup-delete-message:hover:not(:disabled) {
+  color: #fff;
+  background: linear-gradient(155deg, #fb7185 0%, #e4445d 58%, #b92743 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 2px 0 #8f2337,
+    0 6px 12px rgba(215, 53, 78, 0.28);
+  transform: perspective(180px) rotateX(0deg) translateY(-1px);
+}
+
+.sup-delete-message:active:not(:disabled) {
+  transform: perspective(180px) rotateX(0deg) translateY(1px);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.24), 0 1px 0 #8f2337;
+}
+
+.sup-delete-message:focus-visible {
+  outline: 2px solid #fb7185;
+  outline-offset: 3px;
+}
+
+.sup-delete-message:disabled {
+  cursor: wait;
+  opacity: 0.56;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sup-delete-message {
+    transition: none;
+  }
+}

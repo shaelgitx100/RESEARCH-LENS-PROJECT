@@ -1851,15 +1851,21 @@ router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('f
   return res.status(202).json({ paper: paperUploadResponse(paper), job, ocrPending: true, extractionPending: true, characters: 0, pages: 1, ocrApplied: false });
 }));
 router.get('/papers', requireDatabase, authenticate, wrap(async (req, res) => {
-  const items = await Paper.find({ ownerId: req.userId, workspaceId: req.workspaceId })
-    .select({
-      pdfData: 0,
-      citingWorks: 0,
-      metadataCandidates: 0,
-    })
-    .sort({ createdAt: -1 })
-    .limit(100)
-    .lean();
+  
+const items = await Paper.find({
+  ownerId: req.userId,
+  workspaceId: req.workspaceId,
+})
+  .select({
+    pdfData: 0,
+    citingWorks: 0,
+    metadataCandidates: 0,
+  })
+  .sort({ createdAt: -1 })
+  .limit(100)
+  .allowDiskUse(true)
+  .lean();
+
   const compactItems = items.map((item: any) => ({
     ...item,
     ...(typeof item.extractedText === 'string' && item.extractedText.length > 1500

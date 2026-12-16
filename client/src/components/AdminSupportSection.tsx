@@ -10,6 +10,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { formatRelativeTime, type SupportConversationItem } from './SupportCenter';
+import { DeleteMessageButton } from './ui/DeleteMessageButton';
 
 interface AdminSupportStats {
   total: number;
@@ -84,6 +85,7 @@ export default function AdminSupportSection({
   const [noteText, setNoteText] = useState('');
   const [savingNote, setSavingNote] = useState(false);
   const [updatingMeta, setUpdatingMeta] = useState(false);
+  const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
 
   const loadInbox = useCallback(async () => {
     setLoading(true);
@@ -143,6 +145,27 @@ export default function AdminSupportSection({
       setError(err.message || 'Could not load conversation.');
     } finally {
       setLoadingConv(false);
+    }
+  };
+
+  const deleteMessage = async (messageId?: string) => {
+    if (!activeConv || !messageId || deletingMessageId) return;
+    if (!window.confirm('Delete this message? This cannot be undone.')) return;
+    setDeletingMessageId(messageId);
+    setError('');
+    try {
+      const res = await fetch(`/api/admin/support/messages/${activeConv.id}/${messageId}`, {
+        method: 'DELETE',
+        headers,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not delete this message.');
+      setActiveConv(data.conversation);
+      await loadInbox();
+    } catch (err: any) {
+      setError(err.message || 'Could not delete this message.');
+    } finally {
+      setDeletingMessageId(null);
     }
   };
 
@@ -229,8 +252,9 @@ export default function AdminSupportSection({
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: '#00ff9d', fontSize: 12.5, fontWeight: 600 }}>
             <BellRing size={15} /> You have {stats.unread} unread user support {stats.unread === 1 ? 'message' : 'messages'}.
           </span>
-          <button type="button" className="button secondary" onClick={() => void loadInbox()}>
-            <RefreshCw size={13} /> Refresh Inbox
+          <button type="button" className="button secondary" onClick={() => void loadInbox()} disabled={loading}>
+            <RefreshCw size={13} className={`adm-support-refresh-icon${loading ? ' is-spinning' : ''}`} />
+            {loading ? 'Refreshing…' : 'Refresh Inbox'}
           </button>
         </div>
       )}
@@ -354,8 +378,8 @@ export default function AdminSupportSection({
               <div className="adm-kicker">PRIVATE SUPPORT INBOX</div>
               <h2 style={{ margin: '4px 0 0', fontSize: '1.05rem' }}>User Conversations</h2>
             </div>
-            <button type="button" className="button secondary" onClick={() => void loadInbox()} disabled={loading}>
-              <RefreshCw size={13} />
+            <button type="button" className="button secondary" onClick={() => void loadInbox()} disabled={loading} aria-label={loading ? 'Refreshing support inbox' : 'Refresh support inbox'} title="Refresh support inbox">
+              <RefreshCw size={13} className={`adm-support-refresh-icon${loading ? ' is-spinning' : ''}`} />
             </button>
           </div>
 
@@ -541,7 +565,16 @@ export default function AdminSupportSection({
                   <article key={msg._id || idx} className={`sup-bubble ${msg.senderRole === 'admin' ? 'is-admin' : 'is-user'}`}>
                     <div className="sup-bubble-head">
                       <strong>{msg.senderRole === 'admin' ? `${msg.senderName} · Admin` : activeConv.user?.name || msg.senderName}</strong>
-                      <span>{new Date(msg.createdAt).toLocaleString()}</span>
+                      <div className="sup-message-actions">
+                        <span>{new Date(msg.createdAt).toLocaleString()}</span>
+                        {msg._id && (
+                          <DeleteMessageButton
+                            label={`Delete ${msg.senderRole === 'admin' ? 'administrator' : 'user'} message`}
+                            disabled={deletingMessageId === msg._id}
+                            onClick={() => void deleteMessage(msg._id)}
+                          />
+                        )}
+                      </div>
                     </div>
                     <p className="sup-bubble-body">{msg.message}</p>
                     {msg.attachments && msg.attachments.length > 0 && (

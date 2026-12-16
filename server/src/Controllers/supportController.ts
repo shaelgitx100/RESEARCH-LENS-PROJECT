@@ -265,6 +265,31 @@ export async function replyUserSupportConversation(req: SupportAuthRequest, res:
   return res.status(201).json({ conversation: serializeForUser(conv.toObject()) });
 }
 
+export async function deleteUserSupportMessage(req: SupportAuthRequest, res: Response) {
+  const id = String(req.params.id || '');
+  const messageId = String(req.params.messageId || '');
+  if (!ensureValidObjectId(id, res)) return;
+  if (!mongoose.Types.ObjectId.isValid(messageId)) {
+    return res.status(400).json({ error: 'Invalid message ID.' });
+  }
+
+  const conv = await SupportConversation.findById(id).select('-internalNotes');
+  if (!conv) return res.status(404).json({ error: 'Conversation not found.' });
+  if (String(conv.userId) !== String(req.userId)) {
+    return res.status(403).json({ error: 'You do not have permission to edit this conversation.' });
+  }
+
+  const message = conv.messages.find((item) => String(item._id) === messageId);
+  if (!message) return res.status(404).json({ error: 'Message not found.' });
+  if (message.senderRole !== 'user' || String(message.senderId) !== String(req.userId)) {
+    return res.status(403).json({ error: 'You can only delete messages you sent.' });
+  }
+
+  conv.messages = conv.messages.filter((item) => String(item._id) !== messageId);
+  await conv.save();
+  return res.json({ conversation: serializeForUser(conv.toObject()) });
+}
+
 export async function markUserSupportRead(req: SupportAuthRequest, res: Response) {
   const id = String(req.params.id || '');
   if (!ensureValidObjectId(id, res)) return;
@@ -413,6 +438,25 @@ export async function replyAdminSupportConversation(req: SupportAuthRequest, res
   }).catch(() => undefined);
 
   return res.status(201).json({ conversation: serializeForAdmin(conv.toObject()) });
+}
+
+export async function deleteAdminSupportMessage(req: SupportAuthRequest, res: Response) {
+  const id = String(req.params.id || '');
+  const messageId = String(req.params.messageId || '');
+  if (!ensureValidObjectId(id, res)) return;
+  if (!mongoose.Types.ObjectId.isValid(messageId)) {
+    return res.status(400).json({ error: 'Invalid message ID.' });
+  }
+
+  const conv = await SupportConversation.findById(id).populate('userId', 'name email role');
+  if (!conv) return res.status(404).json({ error: 'Conversation not found.' });
+  if (!conv.messages.some((item) => String(item._id) === messageId)) {
+    return res.status(404).json({ error: 'Message not found.' });
+  }
+
+  conv.messages = conv.messages.filter((item) => String(item._id) !== messageId);
+  await conv.save();
+  return res.json({ conversation: serializeForAdmin(conv.toObject()) });
 }
 
 export async function addAdminInternalNote(req: SupportAuthRequest, res: Response) {

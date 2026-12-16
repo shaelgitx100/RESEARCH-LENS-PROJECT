@@ -518,3 +518,28 @@
     transition: none;
   }
 }
+.adm-support-refresh-icon {
+  flex: 0 0 auto;
+  transition: transform 220ms ease, color 220ms ease;
+}
+
+.button:hover .adm-support-refresh-icon:not(.is-spinning) {
+  transform: rotate(35deg);
+  color: var(--accent, #7ce7d2);
+}
+
+.adm-support-refresh-icon.is-spinning {
+  animation: adm-support-refresh-spin 850ms cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@keyframes adm-support-refresh-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-support-refresh-icon,
+  .adm-support-refresh-icon.is-spinning {
+    animation: none;
+    transition: none;
+  }
+}

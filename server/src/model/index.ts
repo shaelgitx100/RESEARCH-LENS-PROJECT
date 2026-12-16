@@ -65,6 +65,13 @@ const paperSchema = new Schema({
 }, { timestamps: true });
 paperSchema.index({ citationCount: -1, publicationYear: -1 });
 
+// Literature Library query optimization
+paperSchema.index({
+  ownerId: 1,
+  workspaceId: 1,
+  createdAt: -1,
+});
+
 const analysisSchema = new Schema({
   paperId: { type: Schema.Types.ObjectId, index: true },
   workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', index: true },

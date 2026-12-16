@@ -6,7 +6,7 @@ import { DEFAULT_ANALYSIS_PREFERENCES, type AnalysisPreferences } from '../Types
 import { runPaperAnalysis } from './aiOrchestrator.service.js';
 import { analyzeVisualElements, type VisualProcessingStage } from './visualIntelligence.service.js';
 
-const VISUAL_PROMPT_VERSION = 'visual-intelligence-v2';
+const VISUAL_PROMPT_VERSION = 'visual-intelligence-v3';
 
 export async function analyzeSavedPaper(
   paperId: string,

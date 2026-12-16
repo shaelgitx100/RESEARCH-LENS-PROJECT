@@ -44,6 +44,7 @@ export interface VisualFigureData {
   caption: string;
   sourcePage: number;
   imageRef: string;
+  boundingBox?: { ymin: number; xmin: number; ymax: number; xmax: number };
   relatedSection: string;
   verificationStatus: 'verified_from_source' | 'partially_readable' | 'interpretation_only';
   evidenceSource: 'native_pdf_visual' | 'page_render' | 'embedded_image' | 'caption' | 'surrounding_text';
@@ -165,6 +166,49 @@ function buildRechartsRows(figure: VisualFigureData): { rows: Array<Record<strin
   return { rows, series: [...seriesSet] };
 }
 
+async function cropFigureFromPage(
+  sourceDataUrl: string,
+  box: { ymin: number; xmin: number; ymax: number; xmax: number },
+): Promise<string | null> {
+  if (typeof document === 'undefined') return null;
+  const x1 = Math.max(0, Math.min(1000, box.xmin));
+  const y1 = Math.max(0, Math.min(1000, box.ymin));
+  const x2 = Math.max(0, Math.min(1000, box.xmax));
+  const y2 = Math.max(0, Math.min(1000, box.ymax));
+  if (x2 - x1 < 40 || y2 - y1 < 40) return null;
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const padX = Math.round(img.naturalWidth * 0.012);
+        const padY = Math.round(img.naturalHeight * 0.012);
+        const sx = Math.max(0, Math.floor((x1 / 1000) * img.naturalWidth) - padX);
+        const sy = Math.max(0, Math.floor((y1 / 1000) * img.naturalHeight) - padY);
+        const ex = Math.min(img.naturalWidth, Math.ceil((x2 / 1000) * img.naturalWidth) + padX);
+        const ey = Math.min(img.naturalHeight, Math.ceil((y2 / 1000) * img.naturalHeight) + padY);
+        const sw = Math.max(1, ex - sx);
+        const sh = Math.max(1, ey - sy);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = sw;
+        canvas.height = sh;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+        resolve(canvas.toDataURL('image/png'));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = sourceDataUrl;
+  });
+}
+
 function ReconstructedChart({ figure }: { figure: VisualFigureData }) {
   const { rows, series } = useMemo(() => buildRechartsRows(figure), [figure]);
   if (!figure.extractedData.available || rows.length === 0 || series.length === 0) {
@@ -275,6 +319,38 @@ export default function VisualIntelligenceSection({
   const [followUpAnswers, setFollowUpAnswers] = useState<Record<string, string>>({});
   const [notesDrafts, setNotesDrafts] = useState<Record<string, string>>({});
   const [retryingVisual, setRetryingVisual] = useState(false);
+  const [croppedFigures, setCroppedFigures] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let active = true;
+    const figs = visualAnalysis?.figures || [];
+    const needsCrop = figs.filter(
+      (f) =>
+        f.boundingBox &&
+        (f.pageImageDataUrl || f.imageDataUrl) &&
+        (!f.imageDataUrl || f.imageDataUrl === f.pageImageDataUrl || f.imageRef.startsWith('page-')),
+    );
+    if (!needsCrop.length) return;
+    void Promise.all(
+      needsCrop.map(async (f) => {
+        const src = f.pageImageDataUrl || f.imageDataUrl!;
+        const cropped = await cropFigureFromPage(src, f.boundingBox!);
+        return cropped ? ([f.figureId, cropped] as const) : null;
+      }),
+    ).then((results) => {
+      if (!active) return;
+      const next: Record<string, string> = {};
+      for (const entry of results) {
+        if (entry) next[entry[0]] = entry[1];
+      }
+      if (Object.keys(next).length) {
+        setCroppedFigures((prev) => ({ ...prev, ...next }));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [visualAnalysis?.figures]);
 
   useEffect(() => setVisualAnalysis(initialVisualAnalysis), [initialVisualAnalysis]);
   useEffect(() => {
@@ -538,15 +614,18 @@ export default function VisualIntelligenceSection({
             <div className="vi-gallery">
               {(activeTab === 'gallery' ? filteredFigures : diagrams).map((fig) => {
                 const isExpanded = Boolean(expandedIds[fig.figureId]);
+                const displayImageUrl = croppedFigures[fig.figureId] || fig.imageDataUrl;
                 return (
                   <article className="vi-card" key={fig.figureId}>
-                    {fig.imageDataUrl && (
+                    {displayImageUrl && (
                       <div className="vi-card-media">
-                        <span className="vi-media-badge">ORIGINAL FIGURE · P.{fig.sourcePage}</span>
-                        <img src={fig.imageDataUrl} alt={`${fig.figureNumber}: ${fig.title}`} loading="lazy" />
+                        <span className="vi-media-badge">
+                          {croppedFigures[fig.figureId] ? `EXTRACTED VISUAL · P.${fig.sourcePage}` : `ORIGINAL FIGURE · P.${fig.sourcePage}`}
+                        </span>
+                        <img src={displayImageUrl} alt={`${fig.figureNumber}: ${fig.title}`} loading="lazy" />
                       </div>
                     )}
-                    {!fig.imageDataUrl && <button className="vi-source-preview" type="button" onClick={() => void inspectPdfPage(fig)} disabled={!paperId || loadingPage === fig.sourcePage} aria-label={`Open PDF source page ${fig.sourcePage}`}><Eye size={15}/>{loadingPage === fig.sourcePage ? 'Loading source page…' : `View original PDF page ${fig.sourcePage}`}</button>}
+                    {!displayImageUrl && <button className="vi-source-preview" type="button" onClick={() => void inspectPdfPage(fig)} disabled={!paperId || loadingPage === fig.sourcePage} aria-label={`Open PDF source page ${fig.sourcePage}`}><Eye size={15}/>{loadingPage === fig.sourcePage ? 'Loading source page…' : `View original PDF page ${fig.sourcePage}`}</button>}
                     <div className="vi-card-body">
                       <div className="vi-card-meta">
                         <div className="vi-badges">
@@ -584,11 +663,11 @@ export default function VisualIntelligenceSection({
                           {copiedId === fig.figureId ? <Check size={13} /> : <Copy size={13} />}
                           {copiedId === fig.figureId ? 'Copied' : 'Copy'}
                         </button>
-                        {fig.imageDataUrl && (
+                        {displayImageUrl && (
                           <button
                             type="button"
                             className="vi-btn"
-                            onClick={() => downloadDataUrl(fig.imageDataUrl!, `${fig.figureId}.png`)}
+                            onClick={() => downloadDataUrl(displayImageUrl, `${fig.figureId}.png`)}
                           >
                             <Download size={13} /> PNG
                           </button>
@@ -687,9 +766,9 @@ export default function VisualIntelligenceSection({
                         <span>ORIGINAL FIGURE · {fig.figureNumber}</span>
                         <span>Page {fig.sourcePage}</span>
                       </div>
-                      {fig.imageDataUrl ? (
+                      {(croppedFigures[fig.figureId] || fig.imageDataUrl) ? (
                         <img
-                          src={fig.imageDataUrl}
+                          src={croppedFigures[fig.figureId] || fig.imageDataUrl}
                           alt={fig.title}
                           style={{ maxWidth: '100%', maxHeight: 260, objectFit: 'contain', borderRadius: 6 }}
                         />

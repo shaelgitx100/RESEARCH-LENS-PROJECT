@@ -325,6 +325,7 @@ INSTRUCTIONS:
 2. Ignore decorative logos, headers, footers, and tiny icons. Preserve exact 1-based original PDF page numbers, figure/table numbering, and captions when readable. Deduplicate repeated references to the same visual; preserve distinct panels as one multi-panel figure when appropriate.
 3. For each visual:
    - Use a matching manifest imageRef if available; otherwise set imageRef to page-<sourcePage> for the visual in the attached PDF.
+   - Provide \`boundingBox\` (\`ymin\`, \`xmin\`, \`ymax\`, \`xmax\` normalized 0..1000 on \`sourcePage\`) tightly framing the original chart, graph, diagram, or figure (including axis labels and legend, excluding surrounding body paragraphs) so the original visual can be cropped cleanly.
    - Include evidenceSource (native_pdf_visual, page_render, embedded_image, caption, surrounding_text), category/type, caption, title, and page.
    - Provide a complete structured interpretation covering what it represents, variables/metrics, trends/patterns, comparisons/relationships, significant observations, research implications, associated methodology, confidence, and limitations.
    - Connect it to the most relevant analysis section (\`relatedSection\`).

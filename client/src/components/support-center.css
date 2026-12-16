@@ -43,6 +43,32 @@
   font-size: 16px;
 }
 
+.sup-refresh-icon {
+  flex: 0 0 auto;
+  transition: transform 220ms ease, color 220ms ease;
+}
+
+.sup-panel-head .button:hover .sup-refresh-icon:not(.is-spinning) {
+  color: var(--accent, #62e8cd);
+  transform: rotate(45deg);
+}
+
+.sup-refresh-icon.is-spinning {
+  animation: sup-refresh-spin 800ms linear infinite;
+}
+
+@keyframes sup-refresh-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sup-refresh-icon,
+  .sup-refresh-icon.is-spinning {
+    animation: none;
+    transition: none;
+  }
+}
+
 .sup-form {
   display: grid;
   gap: 12px;

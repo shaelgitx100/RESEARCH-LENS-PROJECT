@@ -7,6 +7,8 @@ import { User } from '../model/index.js';
 import {
   addAdminInternalNote,
   createUserSupportMessage,
+  deleteAdminSupportMessage,
+  deleteUserSupportMessage,
   getAdminSupportConversation,
   getAdminSupportStatistics,
   getUserSupportConversation,
@@ -105,6 +107,7 @@ router.post(
   maybeUploadAttachments,
   wrap(replyUserSupportConversation),
 );
+router.delete('/support/messages/:id/:messageId', requireDatabase, authenticate, wrap(deleteUserSupportMessage));
 router.patch('/support/messages/:id/read', requireDatabase, authenticate, wrap(markUserSupportRead));
 
 // Admin Messages & Support endpoints
@@ -112,6 +115,7 @@ router.get('/admin/support/statistics', requireDatabase, authenticate, requireAd
 router.get('/admin/support/messages', requireDatabase, authenticate, requireAdmin, wrap(listAdminSupportMessages));
 router.get('/admin/support/messages/:id', requireDatabase, authenticate, requireAdmin, wrap(getAdminSupportConversation));
 router.post('/admin/support/messages/:id/reply', requireDatabase, authenticate, requireAdmin, wrap(replyAdminSupportConversation));
+router.delete('/admin/support/messages/:id/:messageId', requireDatabase, authenticate, requireAdmin, wrap(deleteAdminSupportMessage));
 router.post('/admin/support/messages/:id/notes', requireDatabase, authenticate, requireAdmin, wrap(addAdminInternalNote));
 router.patch('/admin/support/messages/:id/status', requireDatabase, authenticate, requireAdmin, wrap(updateAdminSupportStatus));
 router.patch('/admin/support/messages/:id/priority', requireDatabase, authenticate, requireAdmin, wrap(updateAdminSupportPriority));

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
   FileText,
@@ -10,6 +10,8 @@ import {
   ShieldAlert,
   X,
 } from 'lucide-react';
+import { SendMessageButton } from './ui/SendMessageButton';
+import { DeleteMessageButton } from './ui/DeleteMessageButton';
 import './support-center.css';
 
 export interface SupportAttachmentItem {
@@ -102,11 +104,31 @@ export default function SupportCenter({
   const [messageText, setMessageText] = useState('');
   const [composerFiles, setComposerFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [sendAnimationComplete, setSendAnimationComplete] = useState(false);
+  const [sendButtonSent, setSendButtonSent] = useState(false);
+  const sendAnimationStartedAt = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!submitting) {
+      setSendAnimationComplete(false);
+      return;
+    }
+    setSendAnimationComplete(false);
+    const timeout = window.setTimeout(() => setSendAnimationComplete(true), 800);
+    return () => window.clearTimeout(timeout);
+  }, [submitting]);
+
+  useEffect(() => {
+    if (!sendButtonSent) return;
+    const timeout = window.setTimeout(() => setSendButtonSent(false), 2800);
+    return () => window.clearTimeout(timeout);
+  }, [sendButtonSent]);
 
   // Reply state
   const [replyText, setReplyText] = useState('');
   const [replyFiles, setReplyFiles] = useState<File[]>([]);
   const [replying, setReplying] = useState(false);
+  const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
 
   const loadConversations = useCallback(async () => {
     setLoadingList(true);
@@ -126,6 +148,28 @@ export default function SupportCenter({
       setLoadingList(false);
     }
   }, [headers, statusFilter, search, onUnreadChange]);
+
+  const deleteMessage = async (messageId?: string) => {
+    if (!activeConv || !messageId || deletingMessageId) return;
+    if (!window.confirm('Delete this message? This cannot be undone.')) return;
+    setDeletingMessageId(messageId);
+    setError('');
+    try {
+      const res = await fetch(`/api/support/messages/${activeConv.id}/${messageId}`, {
+        method: 'DELETE',
+        headers,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not delete this message.');
+      setActiveConv(data.conversation);
+      await loadConversations();
+      onNotify?.('Message deleted');
+    } catch (err: any) {
+      setError(err.message || 'Could not delete this message.');
+    } finally {
+      setDeletingMessageId(null);
+    }
+  };
 
   useEffect(() => {
     void loadConversations();
@@ -155,6 +199,8 @@ export default function SupportCenter({
     event.preventDefault();
     if (submitting) return;
     setSubmitting(true);
+    setSendButtonSent(false);
+    sendAnimationStartedAt.current = Date.now();
     setError('');
     setSuccessMsg('');
     try {
@@ -176,11 +222,16 @@ export default function SupportCenter({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to send message.');
 
+      const animationElapsed = Date.now() - (sendAnimationStartedAt.current ?? Date.now());
+      const animationDelay = Math.max(0, 800 - animationElapsed);
+      if (animationDelay) await new Promise<void>((resolve) => window.setTimeout(resolve, animationDelay));
+
       setSubject('');
       setCategory('General Inquiry');
       setPriority('Normal');
       setMessageText('');
       setComposerFiles([]);
+      setSendButtonSent(true);
       setSuccessMsg('Your private message has been sent to the ResearchLens admin team.');
       onNotify?.('Support message sent to administrator');
       await loadConversations();
@@ -341,9 +392,7 @@ export default function SupportCenter({
                 ))}
               </div>
 
-              <button type="submit" className="button primary" disabled={submitting}>
-                <Send size={14} /> {submitting ? 'Sending Message…' : 'Send Message'}
-              </button>
+              <SendMessageButton type="submit" disabled={submitting} submitting={submitting} animationComplete={sendAnimationComplete} sent={sendButtonSent} />
             </form>
           </section>
 
@@ -354,7 +403,8 @@ export default function SupportCenter({
                 <h3 id="sup-inbox-title">My Messages ({conversations.length})</h3>
               </div>
               <button type="button" className="button secondary" onClick={() => void loadConversations()} disabled={loadingList}>
-                <RefreshCw size={13} /> Refresh
+                <RefreshCw size={13} className={`sup-refresh-icon${loadingList ? ' is-spinning' : ''}`} />
+                {loadingList ? 'Refreshing…' : 'Refresh'}
               </button>
             </div>
 
@@ -463,10 +513,19 @@ export default function SupportCenter({
                   <article key={msg._id || idx} className={`sup-bubble ${msg.senderRole === 'admin' ? 'is-admin' : 'is-user'}`}>
                     <div className="sup-bubble-head">
                       <strong>{msg.senderRole === 'admin' ? `${msg.senderName} · Admin` : 'You'}</strong>
-                      <span>
-                        {new Date(msg.createdAt).toLocaleString()}
-                        {msg.senderRole === 'user' && (msg.readAt ? ' · Read' : ' · Sent')}
-                      </span>
+                      <div className="sup-message-actions">
+                        <span>
+                          {new Date(msg.createdAt).toLocaleString()}
+                          {msg.senderRole === 'user' && (msg.readAt ? ' · Read' : ' · Sent')}
+                        </span>
+                        {msg.senderRole === 'user' && msg._id && (
+                          <DeleteMessageButton
+                            label="Delete your message"
+                            disabled={deletingMessageId === msg._id}
+                            onClick={() => void deleteMessage(msg._id)}
+                          />
+                        )}
+                      </div>
                     </div>
                     <p className="sup-bubble-body">{msg.message}</p>
                     {msg.attachments && msg.attachments.length > 0 && (
