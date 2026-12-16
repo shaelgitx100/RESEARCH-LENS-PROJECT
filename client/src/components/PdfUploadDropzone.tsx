@@ -92,19 +92,19 @@ export default function PdfUploadDropzone({
       )}
 
       {isBusy && activeFile && (
-        <div style={{ width: '100%', maxWidth: 460, display: 'grid', gap: 8 }} onClick={(e) => e.stopPropagation()}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+        <div className="pdf-upload-progress" onClick={(e) => e.stopPropagation()}>
+          <div className="pdf-upload-file-row">
+            <div className="pdf-upload-file-name-wrap">
               <FileText size={16} />
-              <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <strong className="pdf-upload-file-name" title={activeFile.name}>
                 {activeFile.name}
               </strong>
             </div>
-            <span style={{ fontSize: 12, opacity: 0.78, whiteSpace: 'nowrap' }}>
+            <span className="pdf-upload-file-size">
               {formatFileSize(activeFile.size)}
             </span>
           </div>
-          <div style={{ height: 6, width: '100%', borderRadius: 999, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+          <div className="pdf-upload-progress-track">
             <div
               style={{
                 height: '100%',
@@ -114,8 +114,8 @@ export default function PdfUploadDropzone({
               }}
             />
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12 }}>
-            <span>
+          <div className="pdf-upload-phase-row">
+            <span className="pdf-upload-phase-text">
               {phase === 'authorizing'
                 ? 'Authorizing secure cloud upload…'
                 : phase === 'uploading'
@@ -141,18 +141,18 @@ export default function PdfUploadDropzone({
       )}
 
       {phase === 'completed' && activeFile && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+        <div className="pdf-upload-completed">
           <CheckCircle2 size={18} color="#4ade80" />
-          <strong>{activeFile.name}</strong>
+          <strong className="pdf-upload-file-name" title={activeFile.name}>{activeFile.name}</strong>
           <span style={{ fontSize: 12, opacity: 0.78 }}>({formatFileSize(activeFile.size)}) · Ready · Drop another PDF to replace</span>
         </div>
       )}
 
       {phase === 'failed' && (
         <div style={{ display: 'grid', gap: 8, justifyItems: 'center' }} onClick={(e) => e.stopPropagation()}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#f87171' }}>
+          <div className="pdf-upload-failure-title">
             <AlertCircle size={18} />
-            <strong>{activeFile ? `${activeFile.name} (${formatFileSize(activeFile.size)})` : 'Upload failed'}</strong>
+            <strong className="pdf-upload-failure-name">{activeFile ? `${activeFile.name} (${formatFileSize(activeFile.size)})` : 'Upload failed'}</strong>
           </div>
           {error && <span style={{ fontSize: 12, color: '#fca5a5', textAlign: 'center' }}>{error}</span>}
           <div style={{ display: 'flex', gap: 8 }}>

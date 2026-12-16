@@ -381,26 +381,36 @@ export async function analyzeVisualElements(
 
     const contents: Array<Record<string, unknown>> = [
       { text: promptText },
-      { inlineData: { mimeType: 'application/pdf', data: pdfBuffer.toString('base64') } },
     ];
+    if (pdfBuffer.length <= 4 * 1024 * 1024 || assetList.length === 0) {
+      contents.push({ inlineData: { mimeType: 'application/pdf', data: pdfBuffer.toString('base64') } });
+    }
     for (const asset of assetList) {
       contents.push({ text: `[Visual Asset: ${asset.imageRef} | Page ${asset.pageNumber} | ${asset.kind}]` });
       contents.push({ inlineData: { mimeType: asset.mimeType, data: asset.base64 } });
     }
 
     await reportStage?.('interpreting_with_gemini');
-    const { result: response, model } = await generateWithGeminiFallback((selectedModel) =>
-      getGeminiClient().models.generateContent({
-        model: selectedModel,
-        contents: contents as any,
-        config: {
-          systemInstruction: RESEARCH_ASSISTANT_SYSTEM_PROMPT,
-          responseMimeType: 'application/json',
-          responseSchema: visualAnalysisResponseSchema,
-          temperature: 0.15,
-          maxOutputTokens: 8192,
-        },
-      }),
+    const timeoutMs = process.env.VERCEL ? 35_000 : 60_000;
+    const { result: response, model } = await generateWithGeminiFallback(
+      (selectedModel) =>
+        getGeminiClient().models.generateContent({
+          model: selectedModel,
+          contents: contents as any,
+          config: {
+            systemInstruction: RESEARCH_ASSISTANT_SYSTEM_PROMPT,
+            responseMimeType: 'application/json',
+            responseSchema: visualAnalysisResponseSchema,
+            temperature: 0.15,
+            maxOutputTokens: 8192,
+            abortSignal: AbortSignal.timeout(timeoutMs),
+          },
+        }),
+      {
+        retryAttempts: process.env.VERCEL ? 2 : 3,
+        baseDelayMs: 250,
+        maxBudgetMs: process.env.VERCEL ? 38_000 : 90_000,
+      },
     );
 
     const parsed = parseStructuredResponse(response.text, visualAnalysisSchema, 'visual intelligence analysis');

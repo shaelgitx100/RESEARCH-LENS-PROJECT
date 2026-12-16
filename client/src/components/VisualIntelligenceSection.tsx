@@ -324,20 +324,57 @@ export default function VisualIntelligenceSection({
   useEffect(() => {
     let active = true;
     const figs = visualAnalysis?.figures || [];
-    const needsCrop = figs.filter(
-      (f) =>
-        f.boundingBox &&
-        (f.pageImageDataUrl || f.imageDataUrl) &&
-        (!f.imageDataUrl || f.imageDataUrl === f.pageImageDataUrl || f.imageRef.startsWith('page-')),
-    );
-    if (!needsCrop.length) return;
-    void Promise.all(
-      needsCrop.map(async (f) => {
-        const src = f.pageImageDataUrl || f.imageDataUrl!;
-        const cropped = await cropFigureFromPage(src, f.boundingBox!);
-        return cropped ? ([f.figureId, cropped] as const) : null;
-      }),
-    ).then((results) => {
+    if (!figs.length) return;
+
+    const hydrateAndCrop = async () => {
+      const pageCache = new Map<number, string>();
+      for (const f of figs) {
+        if (f.pageImageDataUrl) pageCache.set(f.sourcePage, f.pageImageDataUrl);
+      }
+
+      if (paperId && headers) {
+        const missingPages = [
+          ...new Set(
+            figs
+              .filter((f) => !f.imageDataUrl && !f.pageImageDataUrl && !pageCache.has(f.sourcePage))
+              .map((f) => f.sourcePage),
+          ),
+        ].slice(0, 6);
+
+        await Promise.all(
+          missingPages.map(async (pageNum) => {
+            try {
+              const res = await fetch(
+                `/api/papers/${encodeURIComponent(paperId)}/pages/${pageNum}`,
+                { headers },
+              );
+              if (!res.ok) return;
+              const payload = (await res.json()) as { dataUrl?: string };
+              if (payload.dataUrl) pageCache.set(pageNum, payload.dataUrl);
+            } catch {
+              // Ignore page fetch errors; user can still click View original PDF page.
+            }
+          }),
+        );
+      }
+
+      if (!active) return;
+
+      const results = await Promise.all(
+        figs.map(async (f) => {
+          const pageImg = f.pageImageDataUrl || pageCache.get(f.sourcePage) || f.imageDataUrl;
+          if (!pageImg) return null;
+          if (f.boundingBox && (!f.imageDataUrl || f.imageDataUrl === f.pageImageDataUrl || f.imageRef.startsWith('page-'))) {
+            const cropped = await cropFigureFromPage(pageImg, f.boundingBox);
+            if (cropped) return [f.figureId, cropped] as const;
+          }
+          if (!f.imageDataUrl && pageImg) {
+            return [f.figureId, pageImg] as const;
+          }
+          return null;
+        }),
+      );
+
       if (!active) return;
       const next: Record<string, string> = {};
       for (const entry of results) {
@@ -346,11 +383,13 @@ export default function VisualIntelligenceSection({
       if (Object.keys(next).length) {
         setCroppedFigures((prev) => ({ ...prev, ...next }));
       }
-    });
+    };
+
+    void hydrateAndCrop();
     return () => {
       active = false;
     };
-  }, [visualAnalysis?.figures]);
+  }, [visualAnalysis?.figures, paperId, headers]);
 
   useEffect(() => setVisualAnalysis(initialVisualAnalysis), [initialVisualAnalysis]);
   useEffect(() => {
