@@ -95,9 +95,10 @@ export async function runDurableJobToCompletion(params: {
   headers: Record<string, string>;
   signal?: AbortSignal;
   onUpdate: (job: ProcessingJobRecord) => void;
-}): Promise<{ job: ProcessingJobRecord; analysis?: any }> {
+}): Promise<{ job: ProcessingJobRecord; analysis?: any; paper?: any }> {
   let currentJob = params.initialJob;
   let latestAnalysis: any = undefined;
+  let latestPaper: any = undefined;
   params.onUpdate(currentJob);
 
   while (!TERMINAL_JOB_STATUSES.has(currentJob.status)) {
@@ -124,6 +125,7 @@ export async function runDurableJobToCompletion(params: {
     }
     currentJob = data.job as ProcessingJobRecord;
     if (data.analysis) latestAnalysis = data.analysis;
+    if (data.paper) latestPaper = data.paper;
     params.onUpdate(currentJob);
 
     if (!TERMINAL_JOB_STATUSES.has(currentJob.status)) {
@@ -131,5 +133,5 @@ export async function runDurableJobToCompletion(params: {
     }
   }
 
-  return { job: currentJob, analysis: latestAnalysis };
+  return { job: currentJob, analysis: latestAnalysis, paper: latestPaper };
 }

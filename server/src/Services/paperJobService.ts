@@ -71,11 +71,23 @@ export async function enqueuePaperJob(params: {
   const existing = await ProcessingJob.findOne({
     userId: params.userId,
     paperId: params.paperId,
-    jobType: params.jobType,
     status: { $in: ACTIVE_JOB_STATUSES },
   }).lean() as any;
 
   if (existing) {
+    if (params.jobType === 'paper_analysis' && existing.jobType === 'pdf_pipeline' && !existing.processingMetadata?.autoAnalyze) {
+      const updated = await ProcessingJob.findOneAndUpdate(
+        { jobId: existing.jobId },
+        {
+          $set: {
+            'processingMetadata.autoAnalyze': true,
+            ...(params.analysisPreferences ? { 'processingMetadata.analysisPreferences': params.analysisPreferences } : {}),
+          },
+        },
+        { new: true },
+      ).lean();
+      return { job: updated || existing, deduplicated: true };
+    }
     return { job: existing, deduplicated: true };
   }
 
@@ -180,6 +192,14 @@ export async function advanceProcessingJobStep(jobId: string, requestId?: string
         locked.progress = 25;
         await locked.save();
 
+        logPipelineEvent('info', 'extraction_started', {
+          requestId,
+          jobId: locked.jobId,
+          userId: String(locked.userId),
+          paperId: String(paper._id),
+          stage: 'extracting_text',
+        });
+
         const buffer = await fetchPdfBufferFromPaper(paper as any);
         if (!buffer) {
           throw new PipelineError(502, 'STORAGE_ERROR', 'Could not retrieve the uploaded PDF from storage.', true);
@@ -190,7 +210,9 @@ export async function advanceProcessingJobStep(jobId: string, requestId?: string
         if (extracted.authors.length && (!paper.authors || paper.authors.length === 0)) {
           paper.authors = extracted.authors;
         }
-        paper.extractedText = extracted.extractedText;
+        if (extracted.extractedText && extracted.extractedText.trim().length > (paper.extractedText || '').trim().length) {
+          paper.extractedText = extracted.extractedText;
+        }
         paper.pageCount = extracted.totalPages;
         if (Object.keys(extracted.identifiers).length) {
           paper.discoveredIdentifiers = extracted.identifiers;
@@ -201,7 +223,16 @@ export async function advanceProcessingJobStep(jobId: string, requestId?: string
         meta.isMixed = extracted.isMixed;
         meta.scannedPages = extracted.scannedPages;
         meta.ocrPagesCompleted = [];
-        meta.extractedCharacters = extracted.extractedText.length;
+        meta.extractedCharacters = (paper.extractedText || '').length;
+
+        logPipelineEvent('info', 'extraction_completed', {
+          requestId,
+          jobId: locked.jobId,
+          userId: String(locked.userId),
+          paperId: String(paper._id),
+          stage: 'extracting_text',
+          detail: `pages=${extracted.totalPages},chars=${meta.extractedCharacters},scanned=${extracted.isScanned}`,
+        });
 
         if (extracted.isScanned || (extracted.isMixed && extracted.scannedPages.length > 0)) {
           paper.processingStatus = 'processing';
@@ -262,6 +293,15 @@ export async function advanceProcessingJobStep(jobId: string, requestId?: string
         locked.currentStage = 'performing_ocr';
         await locked.save();
 
+        logPipelineEvent('info', 'ocr_started', {
+          requestId,
+          jobId: locked.jobId,
+          userId: String(locked.userId),
+          paperId: String(paper._id),
+          stage: 'performing_ocr',
+          detail: `remainingPages=${remainingPages.length}`,
+        });
+
         const batch = remainingPages.slice(0, PDF_LIMITS.ocrBatchSize);
         const buffer = await fetchPdfBufferFromPaper(paper as any);
         if (!buffer) {
@@ -272,6 +312,15 @@ export async function advanceProcessingJobStep(jobId: string, requestId?: string
         if (ocrText) {
           paper.extractedText = [paper.extractedText || '', ocrText].filter(Boolean).join('\n\n').slice(0, PDF_LIMITS.maxExtractedChars);
         }
+
+        logPipelineEvent('info', 'ocr_completed', {
+          requestId,
+          jobId: locked.jobId,
+          userId: String(locked.userId),
+          paperId: String(paper._id),
+          stage: 'performing_ocr',
+          detail: `batchPages=${batch.length},totalChars=${(paper.extractedText || '').length}`,
+        });
 
         const nextCompleted = [...new Set([...completedOcr, ...batch])];
         meta.ocrPagesCompleted = nextCompleted;
@@ -473,6 +522,13 @@ export async function advanceProcessingJobStep(jobId: string, requestId?: string
     locked.lockOwner = null;
     locked.lockExpiresAt = null;
     await locked.save().catch(() => {});
+
+    if (!canRetry && (classified.category === 'PDF_EXTRACTION_ERROR' || classified.category === 'OCR_ERROR' || classified.category === 'FILE_VALIDATION_ERROR')) {
+      await Paper.updateOne(
+        { _id: locked.paperId, ownerId: locked.userId, workspaceId: locked.workspaceId },
+        { $set: { processingStatus: 'failed' } },
+      ).catch(() => {});
+    }
 
     logPipelineEvent('error', 'job_step_failed', {
       requestId,

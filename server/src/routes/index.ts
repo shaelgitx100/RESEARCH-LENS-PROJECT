@@ -1734,14 +1734,28 @@ router.get('/papers/jobs/:jobId', requireDatabase, authenticate, wrap(async (req
   if (!job) return res.status(404).json({ error: 'Processing job not found.' });
 
   let analysis = null;
-  if (job.status === 'COMPLETED' && job.processingMetadata?.analysisId) {
-    analysis = await Analysis.findOne({
-      _id: job.processingMetadata.analysisId,
-      ownerId: req.userId,
-      workspaceId: req.workspaceId,
-    }).lean();
+  let paper = null;
+  if (job.status === 'COMPLETED') {
+    const [foundAnalysis, foundPaper] = await Promise.all([
+      job.processingMetadata?.analysisId
+        ? Analysis.findOne({
+            _id: job.processingMetadata.analysisId,
+            ownerId: req.userId,
+            workspaceId: req.workspaceId,
+          }).lean()
+        : Promise.resolve(null),
+      Paper.findOne({
+        _id: job.paperId,
+        ownerId: req.userId,
+        workspaceId: req.workspaceId,
+      })
+        .select('-pdfData -citingWorks -metadataCandidates')
+        .lean(),
+    ]);
+    analysis = foundAnalysis;
+    paper = foundPaper ? paperUploadResponse(foundPaper) : null;
   }
-  return res.json({ job, ...(analysis ? { analysis } : {}) });
+  return res.json({ job, ...(analysis ? { analysis } : {}), ...(paper ? { paper } : {}) });
 }));
 
 router.post('/papers/jobs/:jobId/step', requireDatabase, authenticate, wrap(async (req, res) => {
@@ -1754,14 +1768,28 @@ router.post('/papers/jobs/:jobId/step', requireDatabase, authenticate, wrap(asyn
 
   const job = await advanceProcessingJobStep(req.params.jobId, String(req.headers['x-request-id'] || ''));
   let analysis = null;
-  if (job?.status === 'COMPLETED' && job?.processingMetadata?.analysisId) {
-    analysis = await Analysis.findOne({
-      _id: job.processingMetadata.analysisId,
-      ownerId: req.userId,
-      workspaceId: req.workspaceId,
-    }).lean();
+  let paper = null;
+  if (job?.status === 'COMPLETED') {
+    const [foundAnalysis, foundPaper] = await Promise.all([
+      job?.processingMetadata?.analysisId
+        ? Analysis.findOne({
+            _id: job.processingMetadata.analysisId,
+            ownerId: req.userId,
+            workspaceId: req.workspaceId,
+          }).lean()
+        : Promise.resolve(null),
+      Paper.findOne({
+        _id: job.paperId,
+        ownerId: req.userId,
+        workspaceId: req.workspaceId,
+      })
+        .select('-pdfData -citingWorks -metadataCandidates')
+        .lean(),
+    ]);
+    analysis = foundAnalysis;
+    paper = foundPaper ? paperUploadResponse(foundPaper) : null;
   }
-  return res.json({ job, ...(analysis ? { analysis } : {}) });
+  return res.json({ job, ...(analysis ? { analysis } : {}), ...(paper ? { paper } : {}) });
 }));
 
 router.post('/papers/jobs/:jobId/process', requireDatabase, wrap(async (req, res) => {

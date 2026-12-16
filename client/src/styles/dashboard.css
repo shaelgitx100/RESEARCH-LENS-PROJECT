@@ -1410,6 +1410,16 @@
   white-space: nowrap;
 }
 
+.paper-table-selectable.paper-table-favoritable .paper-table-head,
+.paper-table-selectable.paper-table-favoritable .paper-row {
+  grid-template-columns: 28px minmax(0, 1fr) 150px 100px 24px 24px 30px;
+  min-width: 700px;
+}
+
+.paper-table-selectable.paper-table-favoritable .paper-actions-heading {
+  grid-column: 5 / 8;
+}
+
 .paper-status {
   white-space: nowrap;
 }

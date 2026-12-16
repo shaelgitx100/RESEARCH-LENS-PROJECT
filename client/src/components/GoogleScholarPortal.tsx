@@ -2,10 +2,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowUpRight, BookOpen, Bookmark, Check, ChevronDown, Clock3, ExternalLink,
   FileText, Loader2, Search, Users, X, Calendar, Quote, Download,
-  Globe, ChevronLeft, ChevronRight, Sparkles, AlertCircle,
+  Globe, ChevronLeft, ChevronRight, Sparkles, AlertCircle, Heart,
 } from 'lucide-react';
 import { buildGoogleScholarUrl } from '../features/google-scholar/googleScholarUrlBuilder';
 import { api, qs } from '../services/api';
+import { paperFavoriteKey } from '../utils/paperFavoriteKey';
 import './google-scholar-portal.css';
 
 const quickSearches = [
@@ -53,6 +54,8 @@ interface GoogleScholarPortalProps {
   onDownloadPdf?: (paper: SearchPaper) => Promise<void> | void;
   isPdfDownloadable?: (paper: SearchPaper) => boolean;
   downloadingPdfKey?: string;
+  favoriteKeys?: Set<string>;
+  onToggleFavorite?: (paper: SearchPaper) => void;
 }
 
 export default function GoogleScholarPortal({
@@ -61,6 +64,8 @@ export default function GoogleScholarPortal({
   onDownloadPdf,
   isPdfDownloadable,
   downloadingPdfKey = '',
+  favoriteKeys = new Set<string>(),
+  onToggleFavorite,
 }: GoogleScholarPortalProps) {
   const [query, setQuery] = useState(initialQuery);
   useEffect(() => {
@@ -338,6 +343,11 @@ export default function GoogleScholarPortal({
                       const saveState = savedKeys[pdfKey];
                       return (
                         <>
+                          {onToggleFavorite && (() => {
+                            const favoriteKey = paperFavoriteKey(paper);
+                            const isFavorite = favoriteKeys.has(favoriteKey);
+                            return <button type="button" className={'button secondary scholar-favorite-button'+(isFavorite?' is-favorite':'')} aria-pressed={isFavorite} aria-label={`${isFavorite?'Remove':'Add'} ${paper.title} ${isFavorite?'from':'to'} favorites`} onClick={() => onToggleFavorite(paper)}><Heart size={13} fill={isFavorite ? 'currentColor' : 'none'} />{isFavorite ? 'Favorited' : 'Add favorite'}</button>;
+                          })()}
                           <span className={'pdf-status-badge ' + (downloadable ? 'is-available' : 'is-unavailable')}>
                             <i className="pdf-status-dot" aria-hidden="true" />
                             {downloadable ? 'Download available' : 'Not available for download'}
