@@ -6,6 +6,7 @@ import type { PDFParse as PDFParseType } from 'pdf-parse';
 import { createPdfParser } from '../Utils/pdfParser.js';
 import { z } from 'zod';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { head, issueSignedToken, presignUrl } from '@vercel/blob';
 import { AiFeatureResult, Analysis, LiteratureReviewDocument, Paper, Project, Question, Report, ResearchNotebook, TelemetryEvent, User, Workspace } from '../model/index.js';
 import { PendingRegistration } from '../Models/PendingRegistration.js';
 import { PdfUploadChunk } from '../Models/PdfUploadChunk.js';
@@ -1812,6 +1813,135 @@ router.post('/papers/jobs/:jobId/cancel', requireDatabase, authenticate, wrap(as
   const job = await cancelProcessingJob(req.params.jobId, String(req.userId), String(req.workspaceId));
   return res.json({ job });
 }));
+
+
+router.post('/papers/upload/complete', requireDatabase, authenticate, wrap(async (req, res) => {
+  const schema = z.object({
+    uploadId: z.string().min(8).max(120),
+    paperId: z.string().regex(/^[a-f\d]{24}$/i),
+  });
+
+  const data = schema.parse(req.body);
+
+  const paper = await Paper.findOne({
+    _id: data.paperId,
+    uploadId: data.uploadId,
+    ownerId: req.userId,
+    workspaceId: req.workspaceId,
+    storageProvider: 'vercel_blob',
+  });
+
+  if (!paper) {
+    return res.status(404).json({ error: 'Upload record not found.' });
+  }
+
+  if (!paper.blobPathname) {
+    return res.status(400).json({ error: 'The PDF Blob pathname is missing.' });
+  }
+
+  // Return the existing result if this upload was already completed.
+  if (paper.uploadStatus === 'uploaded' && paper.blobUrl) {
+    const existingJob = await ProcessingJob.findOne({
+      paperId: paper._id,
+      userId: req.userId,
+      jobType: 'pdf_pipeline',
+    }).sort({ createdAt: -1 }).lean() as any;
+
+    return res.status(200).json({
+      paper: paperUploadResponse(paper),
+      job: existingJob,
+      deduplicated: true,
+      ocrPending: Boolean(
+        existingJob &&
+        !['COMPLETED', 'FAILED', 'CANCELLED'].includes(existingJob.status)
+      ),
+      characters: paper.extractedText?.length || 0,
+      pages: paper.pageCount || 1,
+    });
+  }
+
+  const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
+  const blobStoreId = process.env.BLOB_STORE_ID;
+
+  if (!blobToken || !blobStoreId) {
+    return res.status(503).json({
+      error: 'Private PDF storage is not configured.',
+    });
+  }
+
+  // Verify that the uploaded object exists in the expected store.
+  let blobInfo;
+
+  try {
+    blobInfo = await head(paper.blobPathname, {
+      token: blobToken,
+      storeId: blobStoreId,
+    });
+  } catch {
+    return res.status(409).json({
+      error: 'The PDF has not reached private storage yet. Please retry completion.',
+    });
+  }
+
+  if (blobInfo.pathname !== paper.blobPathname) {
+    return res.status(400).json({ error: 'The uploaded PDF pathname does not match.' });
+  }
+
+  if (blobInfo.size !== paper.fileSize || blobInfo.size > 25 * 1024 * 1024) {
+    return res.status(400).json({ error: 'The uploaded PDF size does not match.' });
+  }
+
+  if (blobInfo.contentType !== 'application/pdf') {
+    return res.status(415).json({ error: 'The uploaded file is not a PDF.' });
+  }
+
+  // Download the private PDF and validate its actual contents.
+  const pdfBuffer = await fetchPdfBufferFromPaper({
+    blobPathname: paper.blobPathname,
+  });
+
+  if (!pdfBuffer) {
+    return res.status(422).json({ error: 'Could not retrieve the uploaded PDF.' });
+  }
+
+  if (pdfBuffer.length !== paper.fileSize) {
+    return res.status(400).json({ error: 'The retrieved PDF size does not match.' });
+  }
+
+  assertValidPdfBuffer(pdfBuffer, PDF_LIMITS.maxSizeBytes);
+
+  // Save the verified Blob details to the Paper record.
+  paper.blobUrl = blobInfo.url;
+  paper.blobPathname = blobInfo.pathname;
+  paper.hasPdf = true;
+  paper.uploadStatus = 'uploaded';
+  paper.uploadedAt = new Date();
+  paper.processingStatus = 'processing';
+  paper.pageCount = 1;
+  paper.metadataStatus = 'pending';
+
+  await paper.save();
+
+  // Start the existing PDF extraction and processing pipeline.
+  const { job } = await enqueuePaperJob({
+    userId: String(req.userId),
+    workspaceId: String(req.workspaceId),
+    paperId: String(paper._id),
+    fileId: paper.fileName,
+    jobType: 'pdf_pipeline',
+  });
+
+  return res.status(202).json({
+    paper: paperUploadResponse(paper),
+    job,
+    ocrPending: true,
+    extractionPending: true,
+    characters: 0,
+    pages: 1,
+    ocrApplied: false,
+  });
+}));
+
 
 router.post('/papers/upload', requireDatabase, authenticate, pdfUpload.single('file'), wrap(async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Attach a PDF file.' });

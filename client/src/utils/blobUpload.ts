@@ -181,6 +181,143 @@ function sendChunkXhr(params: {
   });
 }
 
+async function postUploadJson(
+  url: string,
+  body: Record<string, unknown>,
+  authHeaders: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<any> {
+  const controller = new AbortController();
+  const abortHandler = () => controller.abort();
+
+  signal?.addEventListener('abort', abortHandler, { once: true });
+
+  const timeout = window.setTimeout(() => controller.abort(), 35_000);
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...authHeaders,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+
+    const text = await response.text();
+    let payload: any = {};
+
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = {
+        error: text || `Request failed (${response.status}).`,
+      };
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        payload?.error || `Upload request failed (${response.status}).`,
+      );
+    }
+
+    return payload;
+  } catch (error: any) {
+    if (signal?.aborted) {
+      throw new Error('Upload cancelled.');
+    }
+
+    if (error?.name === 'AbortError') {
+      throw new Error('Upload request timed out. Please retry.');
+    }
+
+    throw error;
+  } finally {
+    window.clearTimeout(timeout);
+    signal?.removeEventListener('abort', abortHandler);
+  }
+}
+
+function uploadPdfToBlob(params: {
+  file: File;
+  presignedUrl: string;
+  signal?: AbortSignal;
+  onProgress?: (percentage: number, detail?: UploadProgressInfo) => void;
+}): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+
+    xhr.open('PUT', params.presignedUrl);
+    xhr.timeout = 120_000;
+    xhr.setRequestHeader('Content-Type', 'application/pdf');
+
+    const abortHandler = () => xhr.abort();
+
+    params.signal?.addEventListener('abort', abortHandler, { once: true });
+
+    const cleanup = () => {
+      params.signal?.removeEventListener('abort', abortHandler);
+    };
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        const percentage = Math.min(
+          99,
+          Math.round((event.loaded / event.total) * 100),
+        );
+
+        params.onProgress?.(percentage, {
+          percentage,
+          loadedBytes: event.loaded,
+          totalBytes: event.total,
+        });
+      }
+    };
+
+    xhr.onload = () => {
+      cleanup();
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve();
+      } else {
+        reject(
+          new Error(
+            `Private PDF storage upload failed (${xhr.status}).`,
+          ),
+        );
+      }
+    };
+
+    xhr.onerror = () => {
+      cleanup();
+      reject(
+        new Error('Network error while uploading PDF to private storage.'),
+      );
+    };
+
+    xhr.ontimeout = () => {
+      cleanup();
+      reject(
+        new Error('PDF storage upload timed out. Please retry.'),
+      );
+    };
+
+    xhr.onabort = () => {
+      cleanup();
+      reject(new Error('Upload cancelled.'));
+    };
+
+    if (params.signal?.aborted) {
+      xhr.abort();
+      return;
+    }
+
+    xhr.send(params.file);
+  });
+}
+
+
 export async function uploadPdfDirect({
   file,
   uploadId: providedUploadId,
