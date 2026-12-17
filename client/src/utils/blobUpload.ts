@@ -328,139 +328,133 @@ export async function uploadPdfDirect({
   onPhaseChange,
   onProgress,
 }: UploadPdfOptions): Promise<UploadPdfResult> {
-  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+  if (
+    file.type !== 'application/pdf' &&
+    !file.name.toLowerCase().endsWith('.pdf')
+  ) {
     throw new Error('Only PDF files (.pdf) are supported.');
   }
+
   if (file.size === 0) {
     throw new Error('The selected PDF file is empty.');
   }
+
   if (file.size > MAX_PDF_BYTES) {
     throw new Error('This PDF exceeds the 25 MB maximum upload limit.');
   }
 
+  if (signal?.aborted) {
+    throw new Error('Upload cancelled.');
+  }
+
   const uploadId =
     providedUploadId ||
-    (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    (typeof crypto !== 'undefined' &&
+    typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
 
   const authHeaders: Record<string, string> = {};
-  if (headers.Authorization) authHeaders.Authorization = headers.Authorization;
-  if (headers['X-Workspace-Id']) authHeaders['X-Workspace-Id'] = headers['X-Workspace-Id'];
 
-  const isLocalhost =
-    typeof window !== 'undefined' &&
-    ['localhost', '127.0.0.1', '0.0.0.0', '::1', '[::1]'].includes(window.location.hostname.toLowerCase());
-
-  if (file.size <= SINGLE_REQUEST_LIMIT || isLocalhost) {
-    onPhaseChange?.('uploading');
-    onProgress?.(0, { percentage: 0, loadedBytes: 0, totalBytes: file.size });
-    return uploadViaServerForm({
-      file,
-      uploadId,
-      projectId,
-      title,
-      authHeaders,
-      signal,
-      onPhaseChange,
-      onProgress,
-    });
+  if (headers.Authorization) {
+    authHeaders.Authorization = headers.Authorization;
   }
 
-  // Chunk PDFs larger than the Vercel request limit into near-maximum safe 4 MiB pieces.
-  const totalChunks = Math.ceil(file.size / CHUNK_SIZE_BYTES);
-  let uploadedBytes = 0;
-  const uploadedByChunk = new Map<number, number>();
+  if (headers['X-Workspace-Id']) {
+    authHeaders['X-Workspace-Id'] = headers['X-Workspace-Id'];
+  }
 
   try {
-    onPhaseChange?.('uploading');
-    onProgress?.(0, { percentage: 0, loadedBytes: 0, totalBytes: file.size });
+    // 1. Request permission to upload directly to private Vercel Blob.
+    onPhaseChange?.('authorizing');
+    onProgress?.(0, {
+      percentage: 0,
+      loadedBytes: 0,
+      totalBytes: file.size,
+    });
 
-    for (let batchStart = 0; batchStart < totalChunks; batchStart += CHUNK_UPLOAD_CONCURRENCY) {
-      if (signal?.aborted) throw new Error('Upload cancelled.');
-      const batch = Array.from(
-        { length: Math.min(CHUNK_UPLOAD_CONCURRENCY, totalChunks - batchStart) },
-        (_, offset) => batchStart + offset,
+    const authorization = await postUploadJson(
+      '/api/papers/upload/authorize',
+      {
+        uploadId,
+        fileName: file.name,
+        fileSize: file.size,
+        mimeType: 'application/pdf',
+        title,
+        projectId,
+      },
+      authHeaders,
+      signal,
+    );
+
+    if (
+      !authorization?.paperId ||
+      !authorization?.pathname ||
+      !authorization?.presignedUrl
+    ) {
+      throw new Error(
+        'The server returned an incomplete private PDF upload authorization.',
       );
-      const outcomes = await Promise.allSettled(batch.map(async (i) => {
-        const start = i * CHUNK_SIZE_BYTES;
-        const end = Math.min(file.size, start + CHUNK_SIZE_BYTES);
-        const chunk = file.slice(start, end);
-        await sendChunkXhr({
-          chunk,
-          uploadId,
-          chunkIndex: i,
-          totalChunks,
-          authHeaders,
-          signal,
-          onChunkProgress: (loadedInChunk) => {
-            const previous = uploadedByChunk.get(i) || 0;
-            uploadedBytes += Math.max(0, loadedInChunk - previous);
-            uploadedByChunk.set(i, Math.max(previous, loadedInChunk));
-            const totalLoaded = Math.min(file.size, uploadedBytes);
-            const pct = Math.min(99, Math.round((totalLoaded / file.size) * 100));
-            onProgress?.(pct, { percentage: pct, loadedBytes: totalLoaded, totalBytes: file.size });
-          },
-        });
-        const previous = uploadedByChunk.get(i) || 0;
-        uploadedBytes += Math.max(0, chunk.size - previous);
-        uploadedByChunk.set(i, chunk.size);
-      }));
-      const failed = outcomes.find((outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected');
-      if (failed) throw failed.reason;
     }
 
-    onPhaseChange?.('saving');
-    onProgress?.(100, { percentage: 100, loadedBytes: file.size, totalBytes: file.size });
-
-    const finalizeController = new AbortController();
-    const onCallerAbort = () => finalizeController.abort();
-    signal?.addEventListener('abort', onCallerAbort, { once: true });
-    const finalizeTimeout = window.setTimeout(() => finalizeController.abort(), 35_000);
-
-    let finalizeResponse: Response;
-    try {
-      finalizeResponse = await fetch('/api/papers/upload/finalize', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...authHeaders,
-        },
-        signal: finalizeController.signal,
-        body: JSON.stringify({
-          uploadId,
-          fileName: file.name,
-          fileSize: file.size,
-          totalChunks,
-          title,
-          projectId,
-        }),
-      });
-    } finally {
-      window.clearTimeout(finalizeTimeout);
-      signal?.removeEventListener('abort', onCallerAbort);
+    if (signal?.aborted) {
+      throw new Error('Upload cancelled.');
     }
 
-    const text = await finalizeResponse.text();
-    let payload: any = {};
-    try {
-      payload = JSON.parse(text);
-    } catch {
-      payload = { error: text || `Finalize failed (${finalizeResponse.status})` };
+    // 2. Upload the original PDF directly to private Vercel Blob.
+    onPhaseChange?.('uploading');
+
+    await uploadPdfToBlob({
+      file,
+      presignedUrl: authorization.presignedUrl,
+      signal,
+      onProgress,
+    });
+
+    onProgress?.(100, {
+      percentage: 100,
+      loadedBytes: file.size,
+      totalBytes: file.size,
+    });
+
+    if (signal?.aborted) {
+      throw new Error('Upload cancelled.');
     }
 
-    if (!finalizeResponse.ok) {
-      throw new Error(payload?.error || `Could not save uploaded PDF (${finalizeResponse.status}).`);
+    // 3. Ask the backend to verify the Blob and start PDF processing.
+    onPhaseChange?.('verifying');
+
+    const result = await postUploadJson(
+      '/api/papers/upload/complete',
+      {
+        uploadId,
+        paperId: authorization.paperId,
+      },
+      authHeaders,
+      signal,
+    );
+
+    if (!result?.paper) {
+      throw new Error(
+        'The PDF was uploaded, but the server did not return the saved paper.',
+      );
     }
 
-    onPhaseChange?.(payload?.ocrPending ? 'processing' : 'completed');
-    return payload as UploadPdfResult;
-  } catch (err: any) {
-    if (signal?.aborted) throw new Error('Upload cancelled.');
+    onPhaseChange?.(
+      result.ocrPending || result.extractionPending
+        ? 'processing'
+        : 'completed',
+    );
+
+    return result as UploadPdfResult;
+  } catch (error: any) {
     onPhaseChange?.('failed');
-    if (err?.name === 'AbortError') {
-      throw new Error('Finalizing PDF timed out. Please click Retry.');
+
+    if (signal?.aborted) {
+      throw new Error('Upload cancelled.');
     }
-    throw err;
+
+    throw error;
   }
 }
+
