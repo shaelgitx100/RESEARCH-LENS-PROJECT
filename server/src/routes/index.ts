@@ -1815,6 +1815,125 @@ router.post('/papers/jobs/:jobId/cancel', requireDatabase, authenticate, wrap(as
 }));
 
 
+router.post('/papers/upload/authorize', requireDatabase, authenticate, wrap(async (req, res) => {
+  const schema = z.object({
+    uploadId: z.string().min(8).max(120),
+    fileName: z.string().min(1).max(260),
+    fileSize: z.number().int().positive().max(25 * 1024 * 1024),
+    mimeType: z.literal('application/pdf'),
+    title: z.string().max(500).optional(),
+    projectId: z.string().min(1).optional(),
+  });
+
+  const data = schema.parse(req.body);
+
+  if (!data.fileName.toLowerCase().endsWith('.pdf')) {
+    return res.status(415).json({
+      error: 'Only PDF files are supported.',
+    });
+  }
+
+  const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
+  const blobStoreId = process.env.BLOB_STORE_ID;
+
+  if (!blobToken || !blobStoreId) {
+    return res.status(503).json({
+      error: 'Private PDF storage is not configured.',
+    });
+  }
+
+  if (
+    data.projectId &&
+    !await Project.exists({
+      _id: data.projectId,
+      ownerId: req.userId,
+      workspaceId: req.workspaceId,
+    })
+  ) {
+    return res.status(404).json({
+      error: 'Project not found.',
+    });
+  }
+
+  const existing = await Paper.findOne({
+    ownerId: req.userId,
+    workspaceId: req.workspaceId,
+    uploadId: data.uploadId,
+  });
+
+  if (existing) {
+    return res.status(409).json({
+      error: 'This upload ID has already been used. Please start a new upload.',
+    });
+  }
+
+  const fallbackTitle = (
+    data.title || data.fileName.replace(/\.pdf$/i, '')
+  ).slice(0, 500);
+
+  const paper = new Paper({
+    title: fallbackTitle,
+    authors: [],
+    source: 'PDF upload',
+    fileName: data.fileName,
+    fileSize: data.fileSize,
+    mimeType: 'application/pdf',
+    storageProvider: 'vercel_blob',
+    uploadId: data.uploadId,
+    uploadStatus: 'pending_upload',
+    processingStatus: 'pending_upload',
+    metadataStatus: 'pending',
+    metadataAttempts: 0,
+    extractedText: '',
+    hasPdf: false,
+    ...(data.projectId ? { projectId: data.projectId } : {}),
+    workspaceId: req.workspaceId,
+    ownerId: req.userId,
+  });
+
+  const safeFileName = data.fileName.replace(
+    /[^a-zA-Z0-9._-]/g,
+    '_',
+  );
+
+  const pathname =
+    `researchlens/${String(req.workspaceId)}/${String(paper._id)}/${safeFileName}`;
+
+  const validUntil = Date.now() + 15 * 60 * 1000;
+
+  const signedToken = await issueSignedToken({
+    token: blobToken,
+    storeId: blobStoreId,
+    pathname,
+    operations: ['put'],
+    allowedContentTypes: ['application/pdf'],
+    maximumSizeInBytes: data.fileSize,
+    validUntil,
+  });
+
+  const { presignedUrl } = await presignUrl(signedToken, {
+    pathname,
+    operation: 'put',
+    access: 'private',
+    validUntil,
+    allowedContentTypes: ['application/pdf'],
+    maximumSizeInBytes: data.fileSize,
+    addRandomSuffix: false,
+    allowOverwrite: false,
+  });
+
+  paper.blobPathname = pathname;
+
+  await paper.save();
+
+  return res.status(201).json({
+    paperId: String(paper._id),
+    pathname,
+    presignedUrl,
+    uploadId: data.uploadId,
+  });
+}));
+
 router.post('/papers/upload/complete', requireDatabase, authenticate, wrap(async (req, res) => {
   const schema = z.object({
     uploadId: z.string().min(8).max(120),
