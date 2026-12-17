@@ -36,9 +36,7 @@ export interface UploadPdfResult {
 }
 
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
-const SINGLE_REQUEST_LIMIT = 3.8 * 1024 * 1024;
-const CHUNK_SIZE_BYTES = 4 * 1024 * 1024;
-const CHUNK_UPLOAD_CONCURRENCY = 3;
+
 
 export function formatFileSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
@@ -47,139 +45,7 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function uploadViaServerForm(params: {
-  file: File;
-  uploadId: string;
-  projectId?: string;
-  title?: string;
-  authHeaders: Record<string, string>;
-  signal?: AbortSignal;
-  onPhaseChange?: (phase: PdfUploadPhase) => void;
-  onProgress?: (percentage: number, detail?: UploadProgressInfo) => void;
-}): Promise<UploadPdfResult> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/papers/upload');
-    xhr.timeout = 55_000;
-    Object.entries(params.authHeaders).forEach(([k, v]) => xhr.setRequestHeader(k, v));
 
-    const abortHandler = () => xhr.abort();
-    params.signal?.addEventListener('abort', abortHandler, { once: true });
-
-    xhr.ontimeout = () => {
-      params.signal?.removeEventListener('abort', abortHandler);
-      reject(new Error('Upload timed out after 55 seconds. Please check your connection and retry.'));
-    };
-
-    xhr.upload.onprogress = (ev) => {
-      if (ev.lengthComputable) {
-        const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
-        params.onPhaseChange?.('uploading');
-        params.onProgress?.(pct, { percentage: pct, loadedBytes: ev.loaded, totalBytes: ev.total });
-      }
-    };
-
-    xhr.upload.onload = () => {
-      params.onPhaseChange?.('processing');
-      params.onProgress?.(100, { percentage: 100, loadedBytes: params.file.size, totalBytes: params.file.size });
-    };
-
-    xhr.onload = () => {
-      params.signal?.removeEventListener('abort', abortHandler);
-      let payload: any = {};
-      try {
-        payload = JSON.parse(xhr.responseText);
-      } catch {
-        payload = { error: xhr.responseText || `Upload failed (${xhr.status})` };
-      }
-      if (xhr.status >= 200 && xhr.status < 300) {
-        params.onPhaseChange?.(payload?.ocrPending ? 'processing' : 'completed');
-        resolve(payload as UploadPdfResult);
-      } else {
-        reject(new Error(payload?.error || `PDF upload failed (${xhr.status}).`));
-      }
-    };
-
-    xhr.onerror = () => {
-      params.signal?.removeEventListener('abort', abortHandler);
-      reject(new Error('Network error while uploading PDF.'));
-    };
-
-    xhr.onabort = () => {
-      params.signal?.removeEventListener('abort', abortHandler);
-      reject(new Error('Upload cancelled.'));
-    };
-
-    const form = new FormData();
-    form.append('file', params.file);
-    form.append('uploadId', params.uploadId);
-    if (params.projectId) form.append('projectId', params.projectId);
-    if (params.title) form.append('title', params.title);
-    xhr.send(form);
-  });
-}
-
-function sendChunkXhr(params: {
-  chunk: Blob;
-  uploadId: string;
-  chunkIndex: number;
-  totalChunks: number;
-  authHeaders: Record<string, string>;
-  signal?: AbortSignal;
-  onChunkProgress: (loadedInChunk: number) => void;
-}): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/papers/upload/chunk');
-    xhr.timeout = 40_000;
-    Object.entries(params.authHeaders).forEach(([k, v]) => xhr.setRequestHeader(k, v));
-
-    const abortHandler = () => xhr.abort();
-    params.signal?.addEventListener('abort', abortHandler, { once: true });
-
-    xhr.ontimeout = () => {
-      params.signal?.removeEventListener('abort', abortHandler);
-      reject(new Error('Chunk upload timed out. Please retry.'));
-    };
-
-    xhr.upload.onprogress = (ev) => {
-      if (ev.lengthComputable) {
-        params.onChunkProgress(ev.loaded);
-      }
-    };
-
-    xhr.onload = () => {
-      params.signal?.removeEventListener('abort', abortHandler);
-      if (xhr.status >= 200 && xhr.status < 300) {
-        params.onChunkProgress(params.chunk.size);
-        resolve();
-      } else {
-        let payload: any = {};
-        try {
-          payload = JSON.parse(xhr.responseText);
-        } catch {}
-        reject(new Error(payload?.error || `Chunk upload failed (${xhr.status}).`));
-      }
-    };
-
-    xhr.onerror = () => {
-      params.signal?.removeEventListener('abort', abortHandler);
-      reject(new Error('Network error while uploading PDF chunk.'));
-    };
-
-    xhr.onabort = () => {
-      params.signal?.removeEventListener('abort', abortHandler);
-      reject(new Error('Upload cancelled.'));
-    };
-
-    const form = new FormData();
-    form.append('chunk', params.chunk, `chunk-${params.chunkIndex}.pdf`);
-    form.append('uploadId', params.uploadId);
-    form.append('chunkIndex', String(params.chunkIndex));
-    form.append('totalChunks', String(params.totalChunks));
-    xhr.send(form);
-  });
-}
 
 async function postUploadJson(
   url: string,
@@ -457,4 +323,5 @@ export async function uploadPdfDirect({
     throw error;
   }
 }
+
 
