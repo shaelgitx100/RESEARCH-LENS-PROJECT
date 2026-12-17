@@ -1,3 +1,5 @@
+import { Mark, MarkerText } from '../ui/kokonut-marker-text';
+
 const challenges = [
   {
     num: '01',
@@ -25,17 +27,21 @@ export default function ResearchChallenges() {
   return (
     <section className="rl-section rl-section-alt">
       <div className="rl-container rl-reveal">
-        <div className="rl-section-head">
+        <MarkerText as="div" className="rl-section-head">
           <div className="rl-eyebrow">
             <span className="rl-eyebrow-dot" aria-hidden="true" />
             THE RESEARCH CHALLENGE
           </div>
-          <h2 className="rl-h2">Academic Research Is More Than Finding Papers.</h2>
-          <p className="rl-lead">
-            Understanding the research landscape requires more than searching for publications. Researchers must
-            interpret evidence, compare methodologies, evaluate findings, and identify what remains unexplored.
+          <h2 className="rl-h2 research-challenges-marked-title">
+            Academic Research Is <Mark color="#facc15">More Than Finding Papers</Mark>.
+          </h2>
+          <p className="rl-lead research-challenges-marked-lead">
+            Understanding the research landscape requires more than searching for publications. Researchers must{' '}
+            <Mark type="circle" color="#ef4444" strokeWidth={2.2}>interpret evidence</Mark>,{' '}
+            <Mark type="underline" color="#facc15" strokeWidth={2}>compare methodologies</Mark>, evaluate findings, and{' '}
+            <Mark type="circle" color="#ef4444" strokeWidth={2.2}>identify what remains unexplored</Mark>.
           </p>
-        </div>
+        </MarkerText>
 
         <div className="rl-grid-4">
           {challenges.map((item) => (
