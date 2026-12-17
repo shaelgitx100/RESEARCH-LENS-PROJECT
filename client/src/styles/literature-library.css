@@ -245,3 +245,216 @@
   padding: 6px 10px;
   font-size: 12px;
 }
+
+/*
+ * From Uiverse.io by OnlyCodeChannel - https://uiverse.io/OnlyCodeChannel/ugly-penguin-43
+ * MIT License, Copyright (c) OnlyCodeChannel (Amine Saradouni)
+ */
+.uiverse-library-search-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 3vw, 40px);
+  width: min(100%, 1120px);
+  margin-inline: auto;
+  margin-bottom: 22px;
+  padding: 20px 16px;
+  border-radius: 22px;
+}
+
+.uiverse-library-search-box {
+  display: flex;
+  flex: 1 1 640px;
+  max-width: 640px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: color-mix(in srgb, var(--panel2) 82%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--border) 78%, var(--accent) 22%);
+  border-radius: 50px;
+  position: relative;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 22px rgba(0, 0, 0, 0.12);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.uiverse-library-search-box:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent), 0 10px 26px rgba(0, 0, 0, 0.16);
+}
+
+.uiverse-library-search-input {
+  width: 100%;
+  border: none;
+  background: none;
+  outline: none;
+  color: var(--text);
+  border-radius: inherit;
+  box-shadow: none;
+  min-width: 0;
+  padding: 11px 58px 11px 18px;
+  font: inherit;
+  font-size: 14px;
+}
+
+/* Override the cyber theme's generic input surface so the pill remains seamless. */
+.app.theme-cyber .uiverse-library-search-input {
+  background: transparent;
+  border: 0;
+  border-color: transparent;
+  border-radius: inherit;
+  box-shadow: none;
+  outline: none;
+}
+
+.app.theme-cyber .uiverse-library-search-input:focus,
+.app.theme-cyber .uiverse-library-search-input:focus-visible {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+.uiverse-library-search-input::placeholder {
+  color: rgba(255, 255, 255, 0.58);
+}
+
+.uiverse-library-search-input::-webkit-search-cancel-button,
+.uiverse-library-search-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+.uiverse-library-search-clear {
+  position: absolute;
+  right: 51px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.85);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.uiverse-library-search-clear:hover {
+  background: rgba(255, 255, 255, 0.22);
+  transform: scale(1.06);
+}
+
+.uiverse-library-search-btn {
+  color: white;
+  position: absolute;
+  right: 4px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--gradient-2, linear-gradient(90deg, #2AF598 0%, #009EFD 100%));
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 300ms cubic-bezier(.23, 1, 0.32, 1);
+}
+
+.uiverse-library-search-btn:hover {
+  color: #fff;
+  background-color: #1A1A1A;
+  box-shadow: rgba(0, 0, 0, 0.5) 0 10px 20px;
+  transform: translateY(-3px);
+}
+
+.uiverse-library-search-btn:active {
+  box-shadow: none;
+  transform: translateY(0);
+}
+
+.library-search-summary {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--border) 88%, var(--accent) 12%);
+  background: color-mix(in srgb, var(--panel2) 72%, var(--panel));
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.library-search-summary-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 75%, transparent);
+  flex: 0 0 auto;
+}
+
+.library-search-summary strong {
+  color: var(--text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.library-search-summary span {
+  color: var(--accent);
+  font-weight: 600;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .uiverse-library-search-panel {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 16px 12px;
+  }
+
+  .uiverse-library-search-box {
+    flex-basis: auto;
+    max-width: 100%;
+  }
+
+  .uiverse-library-search-input {
+    font-size: 14px;
+  }
+
+  .library-search-summary {
+    align-self: flex-start;
+    max-width: 100%;
+  }
+}
+
+.toolbar-label .collection-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel2));
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  padding: 6px 11px;
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
