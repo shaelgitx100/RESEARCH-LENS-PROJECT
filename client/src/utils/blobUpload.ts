@@ -184,6 +184,31 @@ function uploadPdfToBlob(params: {
 }
 
 
+async function hasPdfMagicBytes(file: File): Promise<boolean> {
+  try {
+    const headerSlice = await file.slice(0, 1024).text();
+    return headerSlice.includes('%PDF-');
+  } catch {
+    return false;
+  }
+}
+
+function abortPendingUpload(
+  uploadId: string,
+  paperId: string,
+  authHeaders: Record<string, string>,
+): void {
+  void fetch('/api/papers/upload/abort', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify({ uploadId, paperId }),
+    keepalive: true,
+  }).catch(() => {});
+}
+
 export async function uploadPdfDirect({
   file,
   uploadId: providedUploadId,
@@ -209,6 +234,10 @@ export async function uploadPdfDirect({
     throw new Error('This PDF exceeds the 25 MB maximum upload limit.');
   }
 
+  if (!(await hasPdfMagicBytes(file))) {
+    throw new Error('Invalid PDF file. The selected file does not have a valid PDF header.');
+  }
+
   if (signal?.aborted) {
     throw new Error('Upload cancelled.');
   }
@@ -229,6 +258,8 @@ export async function uploadPdfDirect({
   if (headers['X-Workspace-Id']) {
     authHeaders['X-Workspace-Id'] = headers['X-Workspace-Id'];
   }
+
+  let authorizedPaperId = '';
 
   try {
     // 1. Request permission to upload directly to private Vercel Blob.
@@ -263,7 +294,10 @@ export async function uploadPdfDirect({
       );
     }
 
+    authorizedPaperId = String(authorization.paperId);
+
     if (signal?.aborted) {
+      abortPendingUpload(uploadId, authorizedPaperId, authHeaders);
       throw new Error('Upload cancelled.');
     }
 
@@ -284,6 +318,7 @@ export async function uploadPdfDirect({
     });
 
     if (signal?.aborted) {
+      abortPendingUpload(uploadId, authorizedPaperId, authHeaders);
       throw new Error('Upload cancelled.');
     }
 
@@ -294,7 +329,7 @@ export async function uploadPdfDirect({
       '/api/papers/upload/complete',
       {
         uploadId,
-        paperId: authorization.paperId,
+        paperId: authorizedPaperId,
       },
       authHeaders,
       signal,
@@ -315,6 +350,10 @@ export async function uploadPdfDirect({
     return result as UploadPdfResult;
   } catch (error: any) {
     onPhaseChange?.('failed');
+
+    if (authorizedPaperId) {
+      abortPendingUpload(uploadId, authorizedPaperId, authHeaders);
+    }
 
     if (signal?.aborted) {
       throw new Error('Upload cancelled.');

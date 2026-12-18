@@ -1,6 +1,7 @@
 import type { PDFParse as PDFParseType } from 'pdf-parse';
 import { createPdfParser } from './pdfParser.js';
 import { PipelineError } from './pipelineErrors.js';
+import { getMeaningfulPaperText } from './paperTextValidation.js';
 import { extractPublicationIdentifiers } from '../Integrations/publicationIdentifiers.js';
 
 export const PDF_LIMITS = {
@@ -98,7 +99,7 @@ export async function extractPdfPagesAndMetadata(
     }
 
     const extractedText = pageTexts.join('\n\n').slice(0, PDF_LIMITS.maxExtractedChars);
-    const isScanned = extractedText.replace(/\s+/g, '').length < 80;
+    const isScanned = getMeaningfulPaperText(extractedText).length < 80;
     const isMixed = !isScanned && scannedPages.length > 0 && scannedPages.length < totalPages;
 
     const metadataTitle = typeof info.Title === 'string' ? info.Title.trim() : '';

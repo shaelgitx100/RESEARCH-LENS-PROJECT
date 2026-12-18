@@ -15,6 +15,11 @@ import { validateEvidenceQuotes } from '../AI/Utils/evidenceValidator.js';
 import { DEFAULT_ANALYSIS_PREFERENCES, type AnalysisPreferences } from '../AI/Types/paper.types.js';
 import { enqueuePaperEnrichment } from './paperEnrichmentService.js';
 import { classifyPipelineError, logPipelineEvent, PipelineError } from '../Utils/pipelineErrors.js';
+import {
+  evaluatePaperAnalysisReadiness,
+  getMeaningfulPaperText,
+  MIN_ANALYSIS_TEXT_CHARS,
+} from '../Utils/paperTextValidation.js';
 
 export const JOB_STAGE_MAP: Record<JobStatus, { stage: string; progress: number }> = {
   UPLOADED: { stage: 'uploading_pdf', progress: 10 },
@@ -173,7 +178,7 @@ export async function advanceProcessingJobStep(jobId: string, requestId?: string
       _id: locked.paperId,
       ownerId: locked.userId,
       workspaceId: locked.workspaceId,
-    }).select('+pdfData blobUrl blobPathname uploadId ownerId fileName title authors abstract publicationYear venue extractedText pageCount processingStatus');
+    }).select('+pdfData blobUrl blobPathname uploadId ownerId fileName title authors abstract publicationYear venue extractedText pageCount uploadStatus processingStatus hasPdf');
 
     if (!paper) {
       throw new PipelineError(404, 'JOB_PROCESSING_ERROR', 'Associated paper record was not found.');
@@ -181,12 +186,13 @@ export async function advanceProcessingJobStep(jobId: string, requestId?: string
 
     const meta = { ...(locked.processingMetadata || {}) };
 
-    // STAGE 1: PDF Extraction (when pdf_pipeline or paper lacks extracted text)
+    // STAGE 1: PDF Extraction (when pdf_pipeline or paper lacks meaningful extracted text)
+    const hasMeaningfulExtracted = getMeaningfulPaperText(paper.extractedText).length >= MIN_ANALYSIS_TEXT_CHARS;
     if (
       (locked.status === 'UPLOADED' || locked.status === 'QUEUED') &&
-      (locked.jobType === 'pdf_pipeline' || !(paper.extractedText && paper.extractedText.trim().length >= 80))
+      (locked.jobType === 'pdf_pipeline' || !hasMeaningfulExtracted)
     ) {
-      if (paper.blobUrl || (paper as any).pdfData || (paper as any).uploadId) {
+      if (paper.blobUrl || paper.blobPathname || (paper as any).pdfData || (paper as any).uploadId) {
         locked.status = 'EXTRACTING';
         locked.currentStage = 'extracting_text';
         locked.progress = 25;
@@ -247,7 +253,7 @@ export async function advanceProcessingJobStep(jobId: string, requestId?: string
           return locked.toObject();
         }
 
-        if (!extracted.extractedText || extracted.extractedText.trim().length < 40) {
+        if (getMeaningfulPaperText(extracted.extractedText).length < MIN_ANALYSIS_TEXT_CHARS) {
           throw new PipelineError(
             422,
             'PDF_EXTRACTION_ERROR',
@@ -338,7 +344,7 @@ export async function advanceProcessingJobStep(jobId: string, requestId?: string
           return locked.toObject();
         }
 
-        if (!paper.extractedText || paper.extractedText.trim().length < 40) {
+        if (getMeaningfulPaperText(paper.extractedText).length < MIN_ANALYSIS_TEXT_CHARS) {
           throw new PipelineError(
             422,
             'OCR_ERROR',
@@ -374,14 +380,20 @@ export async function advanceProcessingJobStep(jobId: string, requestId?: string
     }
 
     // STAGE 3: Chunked / Synthesized Gemini Analysis
-    const fullSourceText = (paper.extractedText || paper.abstract || '').trim();
-    if (fullSourceText.length < 80) {
+    const readiness = evaluatePaperAnalysisReadiness(paper);
+    if (!readiness.ready) {
       throw new PipelineError(
         422,
-        'PDF_EXTRACTION_ERROR',
-        'This paper needs an abstract or extracted text of at least 80 characters before analysis.',
+        readiness.status === 'extraction_failed' ? 'PDF_EXTRACTION_ERROR' : 'FILE_VALIDATION_ERROR',
+        readiness.reason || 'This paper needs an abstract or extracted text of at least 80 characters before analysis.',
       );
     }
+
+    const fullSourceText = (
+      readiness.extractedChars >= MIN_ANALYSIS_TEXT_CHARS
+        ? paper.extractedText
+        : paper.abstract
+    )!.trim();
 
     const chunks = splitIntoPageAwareChunks(fullSourceText);
     meta.chunksTotal = chunks.length;

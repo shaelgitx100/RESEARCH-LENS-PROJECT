@@ -4,6 +4,7 @@ import { estimateTokens, splitIntoPageAwareChunks } from '../AI/Utils/textChunke
 import { extractRetryAfterMs, retryWithBackoff } from '../AI/Utils/retryHandler.js';
 import { classifyPipelineError, maskUserId, PipelineError } from '../Utils/pipelineErrors.js';
 import { ACTIVE_JOB_STATUSES, JOB_STATUSES, ProcessingJob, TERMINAL_JOB_STATUSES } from '../Models/ProcessingJob.js';
+import { evaluatePaperAnalysisReadiness, getMeaningfulPaperText } from '../Utils/paperTextValidation.js';
 
 describe('PDF signature and size validation', () => {
   it('accepts a valid PDF buffer within size limits', () => {
@@ -74,5 +75,75 @@ describe('ProcessingJob model and error classification', () => {
     const err = classifyPipelineError(new PipelineError(504, 'GEMINI_TIMEOUT', 'Timed out', true));
     expect(err.category).toBe('GEMINI_TIMEOUT');
     expect(err.retryable).toBe(true);
+  });
+});
+
+describe('Paper text validation & 80-character readiness regression suite', () => {
+  const valid80 = 'A'.repeat(80);
+  const validAbstract = 'This empirical study evaluates signal alterations in clinical CT imaging across multi-center cohorts.';
+
+  it('strips page markers, HTML tags, and whitespace when measuring meaningful text', () => {
+    expect(getMeaningfulPaperText('[Page 1]\n   \n[Page 2]   <div>   </div>')).toBe('');
+    expect(getMeaningfulPaperText('[Page 1]\n' + valid80)).toBe(valid80);
+  });
+
+  it('marks a paper ready when only abstract or only extractedText meets 80 meaningful chars', () => {
+    expect(evaluatePaperAnalysisReadiness({ abstract: validAbstract, extractedText: '' })).toMatchObject({
+      ready: true,
+      status: 'ready',
+    });
+    expect(evaluatePaperAnalysisReadiness({ abstract: '', extractedText: '[Page 1]\n' + validAbstract })).toMatchObject({
+      ready: true,
+      status: 'ready',
+    });
+    expect(evaluatePaperAnalysisReadiness({ abstract: validAbstract, extractedText: validAbstract })).toMatchObject({
+      ready: true,
+      status: 'ready',
+    });
+  });
+
+  it('remains ready when extractedText has short noise (<80) but abstract is valid (>=80)', () => {
+    expect(
+      evaluatePaperAnalysisReadiness({
+        abstract: validAbstract,
+        extractedText: '[Page 1]\nFig 1.',
+        processingStatus: 'completed',
+      }),
+    ).toMatchObject({ ready: true, status: 'ready' });
+  });
+
+  it('rejects whitespace-only, page-marker-only, and <80-char content as insufficient_content', () => {
+    expect(
+      evaluatePaperAnalysisReadiness({
+        abstract: 'Short abstract',
+        extractedText: '[Page 1]\n   \n[Page 2]\n  ',
+        processingStatus: 'completed',
+      }),
+    ).toMatchObject({ ready: false, status: 'insufficient_content' });
+  });
+
+  it('distinguishes upload_pending, upload_failed, extraction_pending, and extraction_failed states', () => {
+    expect(evaluatePaperAnalysisReadiness({ uploadStatus: 'pending_upload' })).toMatchObject({
+      ready: false,
+      status: 'upload_pending',
+    });
+    expect(evaluatePaperAnalysisReadiness({ uploadStatus: 'failed' })).toMatchObject({
+      ready: false,
+      status: 'upload_failed',
+    });
+    expect(
+      evaluatePaperAnalysisReadiness({
+        uploadStatus: 'uploaded',
+        processingStatus: 'processing',
+        hasPdf: true,
+      }),
+    ).toMatchObject({ ready: false, status: 'extraction_pending' });
+    expect(
+      evaluatePaperAnalysisReadiness({
+        uploadStatus: 'uploaded',
+        processingStatus: 'failed',
+        hasPdf: true,
+      }),
+    ).toMatchObject({ ready: false, status: 'extraction_failed' });
   });
 });

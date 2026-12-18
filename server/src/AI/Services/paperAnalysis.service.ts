@@ -2,6 +2,10 @@ import { createHash } from 'node:crypto';
 import { Analysis, Paper } from '../../model/index.js';
 import { AppError } from '../../Utils/AppError.js';
 import { fetchPdfBufferFromPaper } from '../../Services/blobPdfService.js';
+import {
+  evaluatePaperAnalysisReadiness,
+  MIN_ANALYSIS_TEXT_CHARS,
+} from '../../Utils/paperTextValidation.js';
 import { DEFAULT_ANALYSIS_PREFERENCES, type AnalysisPreferences } from '../Types/paper.types.js';
 import { runPaperAnalysis } from './aiOrchestrator.service.js';
 import { analyzeVisualElements, type VisualProcessingStage } from './visualIntelligence.service.js';
@@ -15,15 +19,18 @@ export async function analyzeSavedPaper(
   analysisPreferences: AnalysisPreferences = DEFAULT_ANALYSIS_PREFERENCES,
 ) {
   const paper = await Paper.findOne({ _id: paperId, ownerId, workspaceId })
-    .select('title authors abstract publicationYear venue extractedText fileName publicationUrl')
+    .select('title authors abstract publicationYear venue extractedText fileName publicationUrl uploadStatus processingStatus hasPdf blobUrl blobPathname uploadId')
     .lean().exec() as any;
   if (!paper) throw new AppError(404, 'Paper not found.');
 
-  const maxSourceChars = process.env.VERCEL ? 60_000 : 80_000;
-  const sourceText = (paper.extractedText || paper.abstract || '').trim().slice(0, maxSourceChars);
-  if (sourceText.length < 80) {
-    throw new AppError(422, 'This paper needs an abstract or extracted text of at least 80 characters before analysis.');
+  const readiness = evaluatePaperAnalysisReadiness(paper);
+  if (!readiness.ready) {
+    throw new AppError(422, readiness.reason || 'This paper needs an abstract or extracted text of at least 80 characters before analysis.');
   }
+
+  const maxSourceChars = process.env.VERCEL ? 60_000 : 80_000;
+  const preferredText = readiness.extractedChars >= MIN_ANALYSIS_TEXT_CHARS ? paper.extractedText : paper.abstract;
+  const sourceText = (preferredText || '').trim().slice(0, maxSourceChars);
 
   const normalizedPrefs: AnalysisPreferences = {
     ...DEFAULT_ANALYSIS_PREFERENCES,

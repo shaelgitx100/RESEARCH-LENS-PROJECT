@@ -30,12 +30,12 @@ async function fetchPrivateBlobBuffer(
     throw new Error('BLOB_READ_WRITE_TOKEN is not configured.');
   }
 
-const result = await get(blobLocation, {
-  access: 'private',
-  token,
-  storeId: process.env.BLOB_STORE_ID,
-  useCache: false,
-});
+  const result = await get(blobLocation, {
+    access: 'private',
+    token,
+    ...(process.env.BLOB_STORE_ID ? { storeId: process.env.BLOB_STORE_ID } : {}),
+    useCache: false,
+  });
 
   if (!result || result.statusCode !== 200 || !result.stream) {
     throw new Error('The private PDF was not found in Vercel Blob.');
@@ -144,6 +144,55 @@ export async function fetchPdfBufferFromPaper(paper: {
   }
 
   return null;
+}
+
+export async function verifyBlobPdfHeader(blobLocation: string): Promise<void> {
+  if (!blobLocation.trim()) {
+    throw new Error('The PDF Blob location is missing.');
+  }
+
+  const token = process.env.BLOB_READ_WRITE_TOKEN;
+  if (!token) {
+    throw new Error('BLOB_READ_WRITE_TOKEN is not configured.');
+  }
+
+  const result = await get(blobLocation, {
+    access: 'private',
+    token,
+    ...(process.env.BLOB_STORE_ID ? { storeId: process.env.BLOB_STORE_ID } : {}),
+    useCache: false,
+  });
+
+  if (!result || result.statusCode !== 200 || !result.stream) {
+    throw new Error('The private PDF was not found in Vercel Blob.');
+  }
+
+  const reader = result.stream.getReader();
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (totalBytes < 1024) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      const chunk = Buffer.from(value);
+      chunks.push(chunk);
+      totalBytes += chunk.length;
+    }
+    await reader.cancel().catch(() => {});
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (totalBytes === 0) {
+    throw new Error('The stored PDF is empty.');
+  }
+
+  const headerSlice = Buffer.concat(chunks, totalBytes).subarray(0, 1024).toString('latin1');
+  if (!headerSlice.includes('%PDF-')) {
+    throw new Error('Invalid file signature. Only valid PDF documents are supported.');
+  }
 }
 
 export async function verifyBlobObjectExists(

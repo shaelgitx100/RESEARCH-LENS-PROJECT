@@ -40,8 +40,9 @@ import aiRoutes, { userAiLimit } from '../AI/Routes/ai.routes.js';
 import { compareSavedPapers } from '../AI/Services/comparisonAnalysis.service.js';
 import { generateFeatureResult } from '../AI/Services/featureGeneration.service.js';
 import { extractScannedPdfTextWithGemini, renderPdfPageImage } from '../AI/Services/visualIntelligence.service.js';
-import { deleteBlobSafely, fetchPdfBufferFromPaper } from '../Services/blobPdfService.js';
+import { deleteBlobSafely, fetchPdfBufferFromPaper, verifyBlobPdfHeader } from '../Services/blobPdfService.js';
 import { assertValidPdfBuffer, PDF_LIMITS } from '../Utils/pdfExtraction.js';
+import { evaluatePaperAnalysisReadiness } from '../Utils/paperTextValidation.js';
 import { logPipelineEvent } from '../Utils/pipelineErrors.js';
 import { sendPasswordResetCode, sendRegistrationOtpEmail } from '../Services/emailService.js';
 import { createWorkspace, deleteResearchProject, deleteWorkspace, renameWorkspace, resolveWorkspace } from '../Services/workspaceService.js';
@@ -1658,12 +1659,32 @@ router.post('/papers/upload/finalize', requireDatabase, authenticate, wrap(async
   });
 }));
 
+router.post('/papers/upload/abort', requireDatabase, authenticate, wrap(async (req, res) => {
+  const schema = z.object({
+    uploadId: z.string().min(8).max(120),
+    paperId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
+  });
+  const data = schema.parse(req.body || {});
+  const filter: Record<string, unknown> = {
+    uploadId: data.uploadId,
+    ownerId: req.userId,
+    workspaceId: req.workspaceId,
+    uploadStatus: { $in: ['pending_upload', 'uploading'] },
+    ...(data.paperId ? { _id: data.paperId } : {}),
+  };
+  const pending = await Paper.findOneAndDelete(filter);
+  if (pending && (pending as any).blobUrl) {
+    await deleteBlobSafely((pending as any).blobUrl);
+  }
+  return res.json({ ok: true, cleaned: Boolean(pending) });
+}));
+
 // Durable Async Paper Analysis & Job Management Endpoints
 router.post('/papers/:paperId/analyze', requireDatabase, authenticate, userAiLimit, wrap(async (req, res) => {
   const { paperId } = req.params;
   if (!/^[a-f\d]{24}$/i.test(paperId)) return res.status(400).json({ error: 'Invalid paper identifier.' });
   const paper = await Paper.findOne({ _id: paperId, ownerId: req.userId, workspaceId: req.workspaceId })
-    .select('_id blobPathname fileName extractedText abstract processingStatus')
+    .select('_id blobUrl blobPathname fileName extractedText abstract uploadStatus processingStatus hasPdf uploadId')
     .lean() as any;
   if (!paper) return res.status(404).json({ error: 'Paper not found.' });
 
@@ -1672,17 +1693,58 @@ router.post('/papers/:paperId/analyze', requireDatabase, authenticate, userAiLim
     idempotencyKey: z.string().max(120).optional(),
   }).parse(req.body || {});
 
+  const readiness = evaluatePaperAnalysisReadiness(paper);
+  if (readiness.status === 'upload_pending' || readiness.status === 'upload_failed') {
+    return res.status(409).json({ error: readiness.reason });
+  }
+  if (!readiness.ready && !readiness.hasPdfSource) {
+    return res.status(422).json({ error: readiness.reason });
+  }
+
+  const jobType: 'pdf_pipeline' | 'paper_analysis' = readiness.ready ? 'paper_analysis' : 'pdf_pipeline';
+
   const { job, deduplicated } = await enqueuePaperJob({
     userId: String(req.userId),
     workspaceId: String(req.workspaceId),
     paperId: String(paper._id),
     fileId: paper.blobPathname || paper.fileName || '',
-    jobType: 'paper_analysis',
+    jobType,
+    autoAnalyze: jobType === 'pdf_pipeline',
     analysisPreferences: body.analysisPreferences as any,
     idempotencyKey: body.idempotencyKey,
   });
 
   return res.status(202).json({ job, deduplicated });
+}));
+
+router.post('/papers/:paperId/re-extract', requireDatabase, authenticate, wrap(async (req, res) => {
+  const { paperId } = req.params;
+  if (!/^[a-f\d]{24}$/i.test(paperId)) return res.status(400).json({ error: 'Invalid paper identifier.' });
+  const paper = await Paper.findOne({ _id: paperId, ownerId: req.userId, workspaceId: req.workspaceId })
+    .select('_id blobUrl blobPathname fileName uploadStatus processingStatus hasPdf uploadId');
+  if (!paper) return res.status(404).json({ error: 'Paper not found.' });
+
+  if (paper.uploadStatus === 'pending_upload' || paper.uploadStatus === 'uploading' || paper.uploadStatus === 'failed') {
+    return res.status(409).json({ error: 'This PDF upload did not complete. Please upload the PDF again.' });
+  }
+
+  const hasStoredPdf = Boolean(paper.blobUrl || paper.blobPathname || paper.hasPdf || paper.uploadId);
+  if (!hasStoredPdf) {
+    return res.status(422).json({ error: 'No original PDF file is attached to this paper. Please upload the PDF again.' });
+  }
+
+  paper.processingStatus = 'processing';
+  await paper.save();
+
+  const { job, deduplicated } = await enqueuePaperJob({
+    userId: String(req.userId),
+    workspaceId: String(req.workspaceId),
+    paperId: String(paper._id),
+    fileId: paper.blobPathname || paper.fileName || '',
+    jobType: 'pdf_pipeline',
+  });
+
+  return res.status(202).json({ job, deduplicated, paper: paperUploadResponse(paper) });
 }));
 
 router.get('/papers/jobs/recover', requireDatabase, wrap(async (req, res) => {
@@ -1836,7 +1898,7 @@ router.post('/papers/upload/authorize', requireDatabase, authenticate, wrap(asyn
   const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
   const blobStoreId = process.env.BLOB_STORE_ID;
 
-  if (!blobToken || !blobStoreId) {
+  if (!blobToken) {
     return res.status(503).json({
       error: 'Private PDF storage is not configured.',
     });
@@ -1903,7 +1965,7 @@ router.post('/papers/upload/authorize', requireDatabase, authenticate, wrap(asyn
 
   const signedToken = await issueSignedToken({
     token: blobToken,
-    storeId: blobStoreId,
+    ...(blobStoreId ? { storeId: blobStoreId } : {}),
     pathname,
     operations: ['put'],
     allowedContentTypes: ['application/pdf'],
@@ -1982,7 +2044,7 @@ router.post('/papers/upload/complete', requireDatabase, authenticate, wrap(async
   const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
   const blobStoreId = process.env.BLOB_STORE_ID;
 
-  if (!blobToken || !blobStoreId) {
+  if (!blobToken) {
     return res.status(503).json({
       error: 'Private PDF storage is not configured.',
     });
@@ -1994,7 +2056,7 @@ router.post('/papers/upload/complete', requireDatabase, authenticate, wrap(async
   try {
     blobInfo = await head(paper.blobPathname, {
       token: blobToken,
-      storeId: blobStoreId,
+      ...(blobStoreId ? { storeId: blobStoreId } : {}),
     });
   } catch {
     return res.status(409).json({
@@ -2014,20 +2076,8 @@ router.post('/papers/upload/complete', requireDatabase, authenticate, wrap(async
     return res.status(415).json({ error: 'The uploaded file is not a PDF.' });
   }
 
-  // Download the private PDF and validate its actual contents.
-  const pdfBuffer = await fetchPdfBufferFromPaper({
-    blobPathname: paper.blobPathname,
-  });
-
-  if (!pdfBuffer) {
-    return res.status(422).json({ error: 'Could not retrieve the uploaded PDF.' });
-  }
-
-  if (pdfBuffer.length !== paper.fileSize) {
-    return res.status(400).json({ error: 'The retrieved PDF size does not match.' });
-  }
-
-  assertValidPdfBuffer(pdfBuffer, PDF_LIMITS.maxSizeBytes);
+  // Validate only the PDF magic bytes header without downloading up to 25 MB twice into serverless memory.
+  await verifyBlobPdfHeader(paper.blobPathname);
 
   // Save the verified Blob details to the Paper record.
   paper.blobUrl = blobInfo.url;
@@ -2059,6 +2109,26 @@ router.post('/papers/upload/complete', requireDatabase, authenticate, wrap(async
     pages: 1,
     ocrApplied: false,
   });
+}));
+
+router.post('/papers/upload/abort', requireDatabase, authenticate, wrap(async (req, res) => {
+  const schema = z.object({
+    uploadId: z.string().min(8).max(120),
+    paperId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
+  });
+  const data = schema.parse(req.body || {});
+  const filter: Record<string, unknown> = {
+    uploadId: data.uploadId,
+    ownerId: req.userId,
+    workspaceId: req.workspaceId,
+    uploadStatus: { $in: ['pending_upload', 'uploading'] },
+    ...(data.paperId ? { _id: data.paperId } : {}),
+  };
+  const pending = await Paper.findOneAndDelete(filter);
+  if (pending && (pending as any).blobUrl) {
+    await deleteBlobSafely((pending as any).blobUrl);
+  }
+  return res.json({ ok: true, cleaned: Boolean(pending) });
 }));
 
 
@@ -2132,6 +2202,7 @@ router.get('/papers', requireDatabase, authenticate, wrap(async (req, res) => {
 const items = await Paper.find({
   ownerId: req.userId,
   workspaceId: req.workspaceId,
+  uploadStatus: { $nin: ['pending_upload', 'uploading', 'failed'] },
 })
   .select({
     pdfData: 0,
