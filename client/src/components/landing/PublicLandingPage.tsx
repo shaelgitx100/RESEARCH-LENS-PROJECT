@@ -4,6 +4,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import AcademicSources from './AcademicSources';
 import AudienceSection from './AudienceSection';
+import FAQSection from './FAQSection';
 import FinalCTA from './FinalCTA';
 import Footer from './Footer';
 import HeroSection from './HeroSection';
@@ -120,9 +121,14 @@ export default function PublicLandingPage({ onSignIn, onGetStarted, onPrivacyPol
           revealTargets.forEach((sectionEl) => {
             sectionEl.classList.add('is-gsap-controlled');
 
-            const headEls = sectionEl.querySelectorAll<HTMLElement>(
-              '.rl-section-head .rl-eyebrow, .rl-section-head .rl-h2, .rl-section-head .rl-lead',
-            );
+            const markerHead = sectionEl.querySelector<HTMLElement>('.rl-section-head.marker-text-root');
+            const headEls = markerHead
+              ? [markerHead]
+              : Array.from(
+                  sectionEl.querySelectorAll<HTMLElement>(
+                    '.rl-section-head .rl-eyebrow, .rl-section-head .rl-h2, .rl-section-head .rl-lead',
+                  ),
+                );
 
             if (headEls.length > 0) {
               gsap.set(sectionEl, { opacity: 1, y: 0 });
@@ -133,7 +139,7 @@ export default function PublicLandingPage({ onSignIn, onGetStarted, onPrivacyPol
                   opacity: 1,
                   y: 0,
                   duration,
-                  stagger: 0.08,
+                  stagger: markerHead ? 0 : 0.08,
                   ease: 'power3.out',
                   clearProps: 'transform,opacity',
                   scrollTrigger: {
@@ -142,6 +148,11 @@ export default function PublicLandingPage({ onSignIn, onGetStarted, onPrivacyPol
                     once: true,
                   },
                   onStart: () => sectionEl.classList.add('is-visible'),
+                  onComplete: () => {
+                    if (markerHead) {
+                      window.dispatchEvent(new Event('researchlens:marker-remeasure'));
+                    }
+                  },
                 },
               );
             } else {
@@ -268,6 +279,7 @@ export default function PublicLandingPage({ onSignIn, onGetStarted, onPrivacyPol
         <ResponsibleAISection />
         <TechnologyArchitecture />
         <FinalCTA onGetStarted={onGetStarted} />
+        <FAQSection onGetStarted={onGetStarted} />
       </main>
       <Footer onSignIn={onSignIn} onCreateAccount={onGetStarted} onPrivacyPolicy={onPrivacyPolicy} onTermsOfService={onTermsOfService} />
       <ReviewDashboard open={reviewOpen} onClose={() => setReviewOpen(false)} />

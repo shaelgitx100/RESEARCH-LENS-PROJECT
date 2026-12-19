@@ -504,19 +504,27 @@ export function MarkerText({
     setReduced(query.matches);
     const resize = new ResizeObserver(() => measureRef.current());
     resize.observe(root);
+    const handleRemeasure = () => measureRef.current();
+    window.addEventListener("resize", handleRemeasure);
+    window.addEventListener("orientationchange", handleRemeasure);
+    window.addEventListener("researchlens:marker-remeasure", handleRemeasure);
     // Web fonts can swap in after the first measure and move every line.
     document.fonts?.ready.then(() => measureRef.current());
     const view = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
           setSeen(true);
+          measureRef.current();
           view.disconnect();
         }
       },
-      { threshold: 0.6 }
+      { threshold: 0.35 }
     );
     view.observe(root);
     return () => {
+      window.removeEventListener("resize", handleRemeasure);
+      window.removeEventListener("orientationchange", handleRemeasure);
+      window.removeEventListener("researchlens:marker-remeasure", handleRemeasure);
       resize.disconnect();
       view.disconnect();
     };
@@ -531,11 +539,14 @@ export function MarkerText({
     }
     let second = 0;
     const first = requestAnimationFrame(() => {
+      measureRef.current();
       second = requestAnimationFrame(() => setArmed(true));
     });
+    const settleTimer = window.setTimeout(() => measureRef.current(), 850);
     return () => {
       cancelAnimationFrame(first);
       cancelAnimationFrame(second);
+      window.clearTimeout(settleTimer);
     };
   }, [visible]);
 
