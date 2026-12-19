@@ -2248,23 +2248,104 @@ router.delete('/papers/:id', requireDatabase, authenticate, wrap(async (req, res
 
 router.get('/papers/download-pdf', authenticate, wrap(async (req, res) => {
   const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+  const altUrl = typeof req.query.altUrl === 'string' ? req.query.altUrl.trim() : '';
   const doi = typeof req.query.doi === 'string' ? normalizeDoi(req.query.doi.trim()) : '';
   const title = typeof req.query.title === 'string' ? req.query.title.trim() : 'research-paper';
 
-  const candidates: string[] = [];
-  const addCandidate = (u?: string | null) => {
-    if (u && isPublicHttpUrl(u) && !candidates.includes(u)) candidates.push(u);
+  const pdfCandidates: string[] = [];
+  const htmlCandidates: string[] = [];
+  const seenAdded = new Set<string>();
+
+  const looksLikePdfUrl = (u: string) =>
+    /\.pdf([?#]|$)|\/pdf(\/|$|\?)|\/content\/pdf\/|\/download\b|type=printable/i.test(u);
+
+  const addCandidate = (u?: string | null, forcePdf = false) => {
+    if (!u) return;
+    const trimmed = u.trim();
+    if (!trimmed || !isPublicHttpUrl(trimmed) || seenAdded.has(trimmed)) return;
+    seenAdded.add(trimmed);
+    if (forcePdf || looksLikePdfUrl(trimmed)) {
+      pdfCandidates.push(trimmed);
+    } else {
+      htmlCandidates.push(trimmed);
+    }
   };
+
+  const addDerivedPdfUrls = (inputUrl: string) => {
+    if (!inputUrl || !isPublicHttpUrl(inputUrl)) return;
+    try {
+      const parsed = new URL(inputUrl);
+      const host = parsed.hostname.toLowerCase();
+      const path = parsed.pathname;
+
+      // arXiv abstract or HTML view -> direct PDF
+      const arxivMatch = inputUrl.match(/^https?:\/\/(?:www\.)?arxiv\.org\/(?:abs|html|pdf)\/([^?#]+?)(?:\.pdf)?(?:[?#]|$)/i);
+      if (arxivMatch?.[1]) {
+        addCandidate(`https://arxiv.org/pdf/${arxivMatch[1]}.pdf`, true);
+      }
+
+      // PubMed Central -> direct PDF
+      const pmcMatch = path.match(/\/(?:pmc\/)?articles\/(PMC\d+)/i);
+      if (pmcMatch?.[1] && (host.includes('ncbi.nlm.nih.gov') || host.includes('europepmc.org'))) {
+        addCandidate(`https://pmc.ncbi.nlm.nih.gov/articles/${pmcMatch[1]}/pdf/`, true);
+        addCandidate(`https://europepmc.org/backend/ptpmcrender.fcgi?accid=${pmcMatch[1]}&blobtype=pdf`, true);
+      }
+
+      // bioRxiv / medRxiv -> .full.pdf
+      if ((host.includes('biorxiv.org') || host.includes('medrxiv.org')) && path.includes('/content/') && !/\.full\.pdf$/i.test(path)) {
+        addCandidate(`${parsed.origin}${path.replace(/\.full(?:\\.html)?$/i, '')}.full.pdf`, true);
+      }
+
+      // Springer Nature / SpringerLink -> content/pdf/<doi>.pdf
+      if (host === 'link.springer.com' && path.startsWith('/article/')) {
+        const springerDoi = path.replace(/^\/article\//, '');
+        if (springerDoi) addCandidate(`https://link.springer.com/content/pdf/${springerDoi}.pdf`, true);
+      }
+
+      // Nature -> <url>.pdf
+      if (host.endsWith('nature.com') && path.startsWith('/articles/') && !/\.pdf$/i.test(path)) {
+        addCandidate(`${parsed.origin}${path}.pdf`, true);
+      }
+
+      // MDPI -> <url>/pdf
+      if (host.endsWith('mdpi.com') && !/\/pdf\/?$/i.test(path) && /^\/\d/.test(path)) {
+        addCandidate(`${parsed.origin}${path.replace(/\/$/, '')}/pdf`, true);
+      }
+
+      // Frontiers -> replace /full with /pdf
+      if (host.endsWith('frontiersin.org') && /\/full\/?$/i.test(path)) {
+        addCandidate(`${parsed.origin}${path.replace(/\/full\/?$/i, '/pdf')}`, true);
+      }
+
+      // PLOS -> printable PDF
+      if (host.endsWith('plos.org') && parsed.searchParams.get('id')) {
+        const plosId = parsed.searchParams.get('id')!;
+        addCandidate(`${parsed.origin}${path.replace(/\/article.*$/, '/article/file')}?id=${encodeURIComponent(plosId)}&type=printable`, true);
+      }
+
+      // ACM Digital Library -> /doi/pdf/<doi>
+      if (host === 'dl.acm.org' && path.startsWith('/doi/') && !path.startsWith('/doi/pdf/')) {
+        addCandidate(`https://dl.acm.org/doi/pdf/${path.replace(/^\/doi\/(?:abs\/|full\/|epdf\/)?/, '')}`, true);
+      }
+    } catch {
+      // Ignore malformed URLs
+    }
+  };
+
   if (rawUrl) {
+    addDerivedPdfUrls(rawUrl);
     addCandidate(rawUrl);
-    const arxivMatch = rawUrl.match(/^https?:\/\/arxiv\.org\/abs\/([^?#]+)/i);
-    if (arxivMatch?.[1]) addCandidate(`https://arxiv.org/pdf/${arxivMatch[1]}.pdf`);
+  }
+  if (altUrl && altUrl !== rawUrl) {
+    addDerivedPdfUrls(altUrl);
+    addCandidate(altUrl);
   }
 
-  // If a DOI is present, resolve open-access PDF URLs in parallel from OpenAlex, Unpaywall, and Semantic Scholar.
+  // If a DOI is present, resolve all open-access PDF mirrors in parallel from OpenAlex, Unpaywall, Semantic Scholar, and Europe PMC.
   if (doi) {
+    addDerivedPdfUrls(`https://link.springer.com/article/${doi}`);
     const politeEmail = (process.env.OPENALEX_EMAIL || process.env.ADMIN_EMAIL || process.env.EMAIL_FROM || 'support@researchlens.app').trim();
-    const [oaResult, unpaywallResult, s2Result] = await Promise.allSettled([
+    const [oaResult, unpaywallResult, s2Result, epmcResult] = await Promise.allSettled([
       fetch(`https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`, {
         headers: { Accept: 'application/json', 'User-Agent': 'ResearchLens/1.0' },
         signal: AbortSignal.timeout(5000),
@@ -2281,52 +2362,91 @@ router.get('/papers/download-pdf', authenticate, wrap(async (req, res) => {
         },
         signal: AbortSignal.timeout(5000),
       }).then((r) => (r.ok ? r.json() : null)),
+      fetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(`DOI:"${doi}"`)}&format=json&pageSize=1`, {
+        headers: { Accept: 'application/json', 'User-Agent': 'ResearchLens/1.0' },
+        signal: AbortSignal.timeout(5000),
+      }).then((r) => (r.ok ? r.json() : null)),
     ]);
 
     if (oaResult.status === 'fulfilled' && oaResult.value) {
       const w = oaResult.value as {
-        best_oa_location?: { pdf_url?: string };
-        primary_location?: { pdf_url?: string };
-        locations?: Array<{ pdf_url?: string }>;
+        best_oa_location?: { pdf_url?: string; landing_page_url?: string };
+        primary_location?: { pdf_url?: string; landing_page_url?: string };
+        locations?: Array<{ pdf_url?: string; landing_page_url?: string }>;
         open_access?: { oa_url?: string };
       };
-      addCandidate(w.best_oa_location?.pdf_url);
-      addCandidate(w.primary_location?.pdf_url);
-      addCandidate(w.locations?.find((l) => l.pdf_url)?.pdf_url);
+      addCandidate(w.best_oa_location?.pdf_url, true);
+      addCandidate(w.primary_location?.pdf_url, true);
+      for (const loc of w.locations || []) {
+        if (loc.pdf_url) {
+          addDerivedPdfUrls(loc.pdf_url);
+          addCandidate(loc.pdf_url, true);
+        }
+        if (loc.landing_page_url) {
+          addDerivedPdfUrls(loc.landing_page_url);
+        }
+      }
       addCandidate(w.open_access?.oa_url);
+      if (w.open_access?.oa_url) addDerivedPdfUrls(w.open_access.oa_url);
     }
     if (unpaywallResult.status === 'fulfilled' && unpaywallResult.value) {
       const u = unpaywallResult.value as {
-        best_oa_location?: { url_for_pdf?: string };
-        oa_locations?: Array<{ url_for_pdf?: string }>;
+        best_oa_location?: { url_for_pdf?: string; url?: string };
+        oa_locations?: Array<{ url_for_pdf?: string; url?: string }>;
       };
-      addCandidate(u.best_oa_location?.url_for_pdf);
-      addCandidate(u.oa_locations?.find((l) => l.url_for_pdf)?.url_for_pdf);
+      addCandidate(u.best_oa_location?.url_for_pdf, true);
+      for (const loc of u.oa_locations || []) {
+        if (loc.url_for_pdf) {
+          addDerivedPdfUrls(loc.url_for_pdf);
+          addCandidate(loc.url_for_pdf, true);
+        }
+        if (loc.url) addDerivedPdfUrls(loc.url);
+      }
     }
     if (s2Result.status === 'fulfilled' && s2Result.value) {
       const s = s2Result.value as { openAccessPdf?: { url?: string } };
-      addCandidate(s.openAccessPdf?.url);
+      if (s.openAccessPdf?.url) {
+        addDerivedPdfUrls(s.openAccessPdf.url);
+        addCandidate(s.openAccessPdf.url, true);
+      }
+    }
+    if (epmcResult.status === 'fulfilled' && epmcResult.value) {
+      const e = epmcResult.value as { resultList?: { result?: Array<{ pmcid?: string; isOpenAccess?: string }> } };
+      const hit = e.resultList?.result?.[0];
+      if (hit?.pmcid && hit.isOpenAccess === 'Y') {
+        addCandidate(`https://europepmc.org/backend/ptpmcrender.fcgi?accid=${hit.pmcid}&blobtype=pdf`, true);
+        addCandidate(`https://pmc.ncbi.nlm.nih.gov/articles/${hit.pmcid}/pdf/`, true);
+      }
     }
     addCandidate(`https://doi.org/${doi}`);
   }
+
+  // Always try direct PDF-like URLs before HTML landing pages.
+  const candidates = [...pdfCandidates, ...htmlCandidates];
 
   if (!candidates.length) {
     return res.status(400).json({ error: 'No valid external PDF or source URL was provided for this paper.' });
   }
 
   const visited = new Set<string>();
-  for (let i = 0; i < candidates.length && i < 12; i += 1) {
+  const browserUserAgent =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+  for (let i = 0; i < candidates.length && i < 16; i += 1) {
     const target = candidates[i];
     if (visited.has(target)) continue;
     visited.add(target);
     try {
+      const origin = new URL(target).origin;
       const response = await fetch(target, {
         headers: {
-          Accept: 'application/pdf,text/html;q=0.9,*/*;q=0.8',
-          'User-Agent': 'Mozilla/5.0 (compatible; ResearchLens/1.0; +https://researchlens.app)',
+          Accept: 'application/pdf,application/octet-stream;q=0.9,text/html;q=0.8,*/*;q=0.7',
+          'Accept-Language': 'en-US,en;q=0.9',
+          'User-Agent': browserUserAgent,
+          Referer: origin + '/',
         },
         redirect: 'follow',
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(12000),
       });
       if (!response.ok) continue;
 
@@ -2335,7 +2455,7 @@ router.get('/papers/download-pdf', authenticate, wrap(async (req, res) => {
       const buffer = Buffer.from(arrayBuf);
       const isPdfMagic = buffer.subarray(0, 5).toString('ascii') === '%PDF-';
 
-      if (contentType.includes('application/pdf') || isPdfMagic) {
+      if (isPdfMagic || (contentType.includes('application/pdf') && buffer.length > 100)) {
         const safeName = title.replace(/[^a-z0-9._-]+/gi, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'research-paper';
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `attachment; filename="${safeName}.pdf"`);
@@ -2343,10 +2463,12 @@ router.get('/papers/download-pdf', authenticate, wrap(async (req, res) => {
         return res.send(buffer);
       }
 
-      if (contentType.includes('text/html') && candidates.length < 12) {
+      if (contentType.includes('text/html') && candidates.length < 16) {
         const html = buffer.subarray(0, 250000).toString('utf8');
         for (const extracted of extractHtmlPdfUrls(html, response.url || target)) {
-          addCandidate(extracted);
+          if (isPublicHttpUrl(extracted) && !visited.has(extracted) && !candidates.includes(extracted)) {
+            candidates.push(extracted);
+          }
         }
       }
     } catch {
