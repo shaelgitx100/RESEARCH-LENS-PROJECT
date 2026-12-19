@@ -137,7 +137,7 @@ export default function Navbar({ onSignIn, onGetStarted }: NavbarProps) {
           aria-expanded={mobileOpen}
           onClick={() => setMobileOpen((open) => !open)}
         >
-          {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+          {mobileOpen ? <X size={21} strokeWidth={2.5} /> : <Menu size={22} strokeWidth={2.75} />}
         </button>
       </div>
 

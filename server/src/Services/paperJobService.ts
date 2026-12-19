@@ -186,11 +186,21 @@ export async function advanceProcessingJobStep(jobId: string, requestId?: string
 
     const meta = { ...(locked.processingMetadata || {}) };
 
-    // STAGE 1: PDF Extraction (when pdf_pipeline or paper lacks meaningful extracted text)
+    // STAGE 1: PDF Extraction (also safely resumes if a prior worker crashed/retried during EXTRACTING)
     const hasMeaningfulExtracted = getMeaningfulPaperText(paper.extractedText).length >= MIN_ANALYSIS_TEXT_CHARS;
+    const scannedPagesList: number[] = Array.isArray(meta.scannedPages) ? meta.scannedPages : [];
+    const completedOcrList: number[] = Array.isArray(meta.ocrPagesCompleted) ? meta.ocrPagesCompleted : [];
+    const hasPendingOcr = scannedPagesList.some((p) => !completedOcrList.includes(p));
+    const shouldRunExtraction =
+      (locked.status === 'UPLOADED' ||
+        locked.status === 'QUEUED' ||
+        locked.status === 'EXTRACTING' ||
+        (locked.status === 'RETRYING' && !hasPendingOcr)) &&
+      (locked.jobType === 'pdf_pipeline' || !hasMeaningfulExtracted);
+
     if (
-      (locked.status === 'UPLOADED' || locked.status === 'QUEUED') &&
-      (locked.jobType === 'pdf_pipeline' || !hasMeaningfulExtracted)
+      shouldRunExtraction &&
+      !hasPendingOcr
     ) {
       if (paper.blobUrl || paper.blobPathname || (paper as any).pdfData || (paper as any).uploadId) {
         locked.status = 'EXTRACTING';
@@ -288,8 +298,12 @@ export async function advanceProcessingJobStep(jobId: string, requestId?: string
       }
     }
 
-    // STAGE 2: Bounded Page-Level OCR Batch
-    if (locked.status === 'OCR_REQUIRED' || locked.status === 'OCR_PROCESSING') {
+    // STAGE 2: Bounded Page-Level OCR Batch (also resumes if RETRYING with pending OCR pages)
+    if (
+      locked.status === 'OCR_REQUIRED' ||
+      locked.status === 'OCR_PROCESSING' ||
+      (locked.status === 'RETRYING' && hasPendingOcr)
+    ) {
       const scannedPages: number[] = Array.isArray(meta.scannedPages) ? meta.scannedPages : [];
       const completedOcr: number[] = Array.isArray(meta.ocrPagesCompleted) ? meta.ocrPagesCompleted : [];
       const remainingPages = scannedPages.filter((p) => !completedOcr.includes(p));
@@ -574,7 +588,7 @@ export async function retryProcessingJob(jobId: string, userId: string, workspac
   const resumeStatus: JobStatus =
     scannedPages.length > completedOcr.length
       ? 'OCR_PROCESSING'
-      : meta.extractedCharacters >= 80 || job.jobType === 'paper_analysis'
+      : (meta.extractedCharacters ?? 0) >= 80
         ? 'ANALYZING'
         : 'QUEUED';
 
