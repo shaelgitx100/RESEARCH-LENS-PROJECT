@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, MessageSquare, RefreshCw, Sparkles, Terminal, TrendingUp } from 'lucide-react';
+import { ArrowLeft, Ban, Flag, LogOut, MessageSquare, RefreshCw, ShieldCheck, Sparkles, Terminal, TrendingUp } from 'lucide-react';
 import AdminSupportSection from './AdminSupportSection';
 import AdminReviewsSection from './AdminReviewsSection';
 import {
@@ -56,6 +56,16 @@ interface AdminAnalyticsData {
     email: string;
     role: string;
     createdAt: string;
+    isBanned?: boolean;
+    bannedAt?: string | null;
+    banReason?: string;
+    kickedOutAt?: string | null;
+    reports?: Array<{
+      reason: string;
+      severity: 'low' | 'medium' | 'high' | 'critical';
+      reportedByEmail?: string;
+      createdAt?: string;
+    }>;
   }>;
 }
 
@@ -213,6 +223,109 @@ export default function AdminPanel({
   const [morphKey, setMorphKey] = useState(0);
   const [tab, setTab] = useState<'telemetry' | 'support' | 'reviews'>('telemetry');
   const [unreadSupport, setUnreadSupport] = useState(0);
+  const [moderationNotice, setModerationNotice] = useState('');
+  const [moderationBusyId, setModerationBusyId] = useState('');
+  const [banTarget, setBanTarget] = useState<AdminAnalyticsData['recentUsers'][number] | null>(null);
+  const [banReason, setBanReason] = useState('');
+  const [reportTarget, setReportTarget] = useState<AdminAnalyticsData['recentUsers'][number] | null>(null);
+  const [reportReason, setReportReason] = useState('');
+  const [reportSeverity, setReportSeverity] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
+
+  const notifyModeration = (message: string) => {
+    setModerationNotice(message);
+    window.setTimeout(() => setModerationNotice((curr) => (curr === message ? '' : curr)), 5000);
+  };
+
+  const handleKickUser = async (user: AdminAnalyticsData['recentUsers'][number]) => {
+    if (!window.confirm(`Kick out ${user.name} (${user.email}) from all active sessions immediately?`)) return;
+    setModerationBusyId(user._id);
+    setError('');
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(user._id)}/kick`, {
+        method: 'POST',
+        headers,
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || 'Could not kick out user.');
+      notifyModeration(body.message || `${user.name} has been kicked out.`);
+      await loadAnalytics();
+    } catch (err: any) {
+      setError(err.message || 'Could not kick out user.');
+    } finally {
+      setModerationBusyId('');
+    }
+  };
+
+  const handleConfirmBan = async () => {
+    if (!banTarget) return;
+    setModerationBusyId(banTarget._id);
+    setError('');
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(banTarget._id)}/ban`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: banReason.trim() }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || 'Could not ban user.');
+      notifyModeration(body.message || `${banTarget.name} has been permanently banned.`);
+      setBanTarget(null);
+      setBanReason('');
+      await loadAnalytics();
+    } catch (err: any) {
+      setError(err.message || 'Could not ban user.');
+    } finally {
+      setModerationBusyId('');
+    }
+  };
+
+  const handleUnbanUser = async (user: AdminAnalyticsData['recentUsers'][number]) => {
+    if (!window.confirm(`Restore access for ${user.name} (${user.email})?`)) return;
+    setModerationBusyId(user._id);
+    setError('');
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(user._id)}/unban`, {
+        method: 'POST',
+        headers,
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || 'Could not unban user.');
+      notifyModeration(body.message || `${user.name} has been unbanned.`);
+      await loadAnalytics();
+    } catch (err: any) {
+      setError(err.message || 'Could not unban user.');
+    } finally {
+      setModerationBusyId('');
+    }
+  };
+
+  const handleConfirmReport = async () => {
+    if (!reportTarget) return;
+    if (reportReason.trim().length < 3) {
+      setError('Please enter a reason (at least 3 characters) to report this user.');
+      return;
+    }
+    setModerationBusyId(reportTarget._id);
+    setError('');
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(reportTarget._id)}/report`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: reportReason.trim(), severity: reportSeverity }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || 'Could not report user.');
+      notifyModeration(body.message || `Report filed against ${reportTarget.name}.`);
+      setReportTarget(null);
+      setReportReason('');
+      setReportSeverity('medium');
+      await loadAnalytics();
+    } catch (err: any) {
+      setError(err.message || 'Could not report user.');
+    } finally {
+      setModerationBusyId('');
+    }
+  };
 
   const loadSupportStats = async () => {
     try {
@@ -602,9 +715,26 @@ export default function AdminPanel({
 
           {/* Registered Users Directory */}
           <section className="adm-panel adm-reveal" style={{ '--adm-delay': 2 } as CSSProperties}>
-            <div style={{ marginBottom: 12 }}>
-              <div className="adm-kicker">REGISTERED ACCOUNTS</div>
-              <h2 style={{ margin: '4px 0 0', fontSize: '1.08rem' }}>Signed-Up Users ({data.overview.totalUsers})</h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
+              <div>
+                <div className="adm-kicker">REGISTERED ACCOUNTS &amp; MODERATION</div>
+                <h2 style={{ margin: '4px 0 0', fontSize: '1.08rem' }}>Signed-Up Users ({data.overview.totalUsers})</h2>
+              </div>
+              {moderationNotice && (
+                <div
+                  role="status"
+                  style={{
+                    fontSize: 12,
+                    padding: '6px 12px',
+                    borderRadius: 8,
+                    border: '1px solid rgba(52, 211, 153, 0.45)',
+                    background: 'rgba(16, 185, 129, 0.14)',
+                    color: '#6ee7b7',
+                  }}
+                >
+                  {moderationNotice}
+                </div>
+              )}
             </div>
             <div style={{ overflowX: 'auto' }}>
               <table className="adm-table">
@@ -613,26 +743,257 @@ export default function AdminPanel({
                     <th>Name</th>
                     <th>Email</th>
                     <th>Role</th>
+                    <th>Status</th>
                     <th>Signed Up</th>
+                    <th style={{ textAlign: 'right' }}>Moderation</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {data.recentUsers.map((u) => (
-                    <tr key={u._id}>
-                      <td style={{ fontWeight: 600 }}>{u.name}</td>
-                      <td style={{ opacity: 0.85, fontFamily: '"IBM Plex Mono", monospace', fontSize: 12 }}>{u.email}</td>
-                      <td>
-                        <span className="paper-tag">{u.role || 'researcher'}</span>
-                      </td>
-                      <td style={{ opacity: 0.75, fontFamily: '"IBM Plex Mono", monospace', fontSize: 12 }}>
-                        {u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—'}
-                      </td>
-                    </tr>
-                  ))}
+                  {data.recentUsers.map((u) => {
+                    const isAdminAccount = u.role === 'admin';
+                    const isBusy = moderationBusyId === u._id;
+                    const reportCount = Array.isArray(u.reports) ? u.reports.length : 0;
+                    return (
+                      <tr key={u._id} style={u.isBanned ? { opacity: 0.78 } : undefined}>
+                        <td style={{ fontWeight: 600 }}>{u.name}</td>
+                        <td style={{ opacity: 0.85, fontFamily: '"IBM Plex Mono", monospace', fontSize: 12 }}>{u.email}</td>
+                        <td>
+                          <span className="paper-tag">{u.role || 'researcher'}</span>
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                            {u.isBanned ? (
+                              <span
+                                title={u.banReason || 'Permanently banned'}
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  padding: '2px 8px',
+                                  borderRadius: 999,
+                                  background: 'rgba(239, 68, 68, 0.18)',
+                                  border: '1px solid rgba(248, 113, 113, 0.5)',
+                                  color: '#fca5a5',
+                                }}
+                              >
+                                Banned
+                              </span>
+                            ) : (
+                              <span
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: 600,
+                                  padding: '2px 8px',
+                                  borderRadius: 999,
+                                  background: 'rgba(16, 185, 129, 0.14)',
+                                  border: '1px solid rgba(52, 211, 153, 0.4)',
+                                  color: '#6ee7b7',
+                                }}
+                              >
+                                Active
+                              </span>
+                            )}
+                            {reportCount > 0 && (
+                              <span
+                                title={u.reports?.map((r) => `[${r.severity}] ${r.reason}`).join('\n')}
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  padding: '2px 8px',
+                                  borderRadius: 999,
+                                  background: 'rgba(245, 158, 11, 0.16)',
+                                  border: '1px solid rgba(251, 191, 36, 0.45)',
+                                  color: '#fcd34d',
+                                }}
+                              >
+                                {reportCount} {reportCount === 1 ? 'report' : 'reports'}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td style={{ opacity: 0.75, fontFamily: '"IBM Plex Mono", monospace', fontSize: 12 }}>
+                          {u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—'}
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          {isAdminAccount ? (
+                            <span style={{ fontSize: 11, opacity: 0.6 }}>Admin protected</span>
+                          ) : (
+                            <div style={{ display: 'inline-flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="button secondary"
+                                disabled={isBusy}
+                                title="Force sign out from all active sessions"
+                                style={{ padding: '5px 9px', fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                                onClick={() => void handleKickUser(u)}
+                              >
+                                <LogOut size={12} /> Kick Out
+                              </button>
+                              <button
+                                type="button"
+                                className="button secondary"
+                                disabled={isBusy}
+                                title="File a moderation report against this user"
+                                style={{
+                                  padding: '5px 9px',
+                                  fontSize: 11.5,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 5,
+                                  borderColor: 'rgba(251, 191, 36, 0.45)',
+                                  color: '#fcd34d',
+                                }}
+                                onClick={() => {
+                                  setReportTarget(u);
+                                  setReportReason('');
+                                  setReportSeverity('medium');
+                                }}
+                              >
+                                <Flag size={12} /> Report
+                              </button>
+                              {u.isBanned ? (
+                                <button
+                                  type="button"
+                                  className="button secondary"
+                                  disabled={isBusy}
+                                  title="Restore account access"
+                                  style={{
+                                    padding: '5px 9px',
+                                    fontSize: 11.5,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                    borderColor: 'rgba(52, 211, 153, 0.45)',
+                                    color: '#6ee7b7',
+                                  }}
+                                  onClick={() => void handleUnbanUser(u)}
+                                >
+                                  <ShieldCheck size={12} /> Unban
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="button secondary"
+                                  disabled={isBusy}
+                                  title="Permanently ban and kick out this user"
+                                  style={{
+                                    padding: '5px 9px',
+                                    fontSize: 11.5,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                    borderColor: 'rgba(248, 113, 113, 0.5)',
+                                    color: '#fca5a5',
+                                  }}
+                                  onClick={() => {
+                                    setBanTarget(u);
+                                    setBanReason('');
+                                  }}
+                                >
+                                  <Ban size={12} /> Ban
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </section>
+
+          {banTarget && (
+            <div className="overlay" onMouseDown={() => setBanTarget(null)}>
+              <div className="modal" onMouseDown={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+                <div className="section-kicker" style={{ color: '#fca5a5' }}>PERMANENT BAN</div>
+                <h2>Ban {banTarget.name}?</h2>
+                <p>
+                  This will permanently block <strong>{banTarget.email}</strong> from signing in and immediately kick
+                  them out of all active sessions.
+                </p>
+                <label className="form-label">
+                  Ban reason (optional)
+                  <textarea
+                    value={banReason}
+                    onChange={(e) => setBanReason(e.target.value)}
+                    placeholder="e.g. Abuse of platform resources, spam, policy violation…"
+                    rows={3}
+                  />
+                </label>
+                <div className="modal-footer">
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => setBanTarget(null)}
+                    disabled={moderationBusyId === banTarget._id}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="button primary"
+                    style={{ background: '#dc2626', color: '#fff', borderColor: '#ef4444' }}
+                    onClick={() => void handleConfirmBan()}
+                    disabled={moderationBusyId === banTarget._id}
+                  >
+                    <Ban size={14} /> {moderationBusyId === banTarget._id ? 'Banning…' : 'Confirm Permanent Ban'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {reportTarget && (
+            <div className="overlay" onMouseDown={() => setReportTarget(null)}>
+              <div className="modal" onMouseDown={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+                <div className="section-kicker" style={{ color: '#fcd34d' }}>MODERATION REPORT</div>
+                <h2>Report {reportTarget.name}</h2>
+                <p>
+                  File a permanent moderation record on <strong>{reportTarget.email}</strong>.
+                </p>
+                <label className="form-label">
+                  Severity
+                  <select
+                    value={reportSeverity}
+                    onChange={(e) => setReportSeverity(e.target.value as 'low' | 'medium' | 'high' | 'critical')}
+                  >
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                    <option value="critical">Critical</option>
+                  </select>
+                </label>
+                <label className="form-label">
+                  Report reason *
+                  <textarea
+                    value={reportReason}
+                    onChange={(e) => setReportReason(e.target.value)}
+                    placeholder="Describe the violation or suspicious behavior…"
+                    rows={3}
+                  />
+                </label>
+                <div className="modal-footer">
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => setReportTarget(null)}
+                    disabled={moderationBusyId === reportTarget._id}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="button primary"
+                    onClick={() => void handleConfirmReport()}
+                    disabled={moderationBusyId === reportTarget._id || reportReason.trim().length < 3}
+                  >
+                    <Flag size={14} /> {moderationBusyId === reportTarget._id ? 'Filing…' : 'Submit Report'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </>
       ) : null}
         </>

@@ -24,6 +24,7 @@ import citationRoutes from './citationRoutes.js';
 import researchGapRoutes from './researchGapRoutes.js';
 import supportRoutes from './supportRoutes.js';
 import reviewRoutes from './reviewRoutes.js';
+import quizRoutes from './quizRoutes.js';
 import { searchAllProviders, searchProvider, type Provider } from '../Integrations/providers.js';
 import { enrichAndVerifyPdfAvailability, extractHtmlPdfUrls, isPublicHttpUrl } from '../Integrations/pdfAvailability.js';
 import { getOpenAlexTrends, searchRecentOpenAlex } from '../Integrations/openAlex.js';
@@ -60,22 +61,49 @@ const requireDatabase = (_req: Request, res: Response, next: NextFunction) =>
   isDatabaseConnected() ? next() : res.status(503).json({ error: 'MongoDB is not configured or unavailable.' });
 const authenticate = (req: Request, res: Response, next: NextFunction) => {
   let userId: string;
+  let tokenVersion = 0;
   try {
     const key = secret();
     if (!key || key.length < 32) throw new Error('JWT secret is not configured.');
     const token = req.headers.authorization?.replace(/^Bearer\s+/i, '');
-    userId = (jwt.verify(token || '', key) as { sub: string }).sub;
+    const payload = jwt.verify(token || '', key) as { sub: string; ver?: number };
+    userId = payload.sub;
+    tokenVersion = Number(payload.ver ?? 0);
   } catch {
     return res.status(401).json({ error: 'Authentication required.' });
   }
   const requestedWorkspace = req.headers['x-workspace-id'];
-  void resolveWorkspace(userId, typeof requestedWorkspace === 'string' ? requestedWorkspace : undefined)
-    .then((workspace) => {
-      (req as AuthRequest).userId = userId;
-      (req as AuthRequest).workspaceId = String(workspace._id);
-      next();
-    })
-    .catch(next);
+  void (async () => {
+    if (isDatabaseConnected()) {
+      const account = (await User.findById(userId)
+        .select('isBanned banReason tokenVersion')
+        .lean()) as { isBanned?: boolean; banReason?: string; tokenVersion?: number } | null;
+      if (!account) {
+        return res.status(401).json({ error: 'Account not found.' });
+      }
+      if (account.isBanned) {
+        return res.status(403).json({
+          error: account.banReason
+            ? `Your account has been permanently banned from ResearchLens. Reason: ${account.banReason}`
+            : 'Your account has been permanently banned from ResearchLens.',
+          banned: true,
+        });
+      }
+      if (Number(account.tokenVersion ?? 0) !== tokenVersion) {
+        return res.status(401).json({
+          error: 'Your session was terminated by an administrator. Please sign in again.',
+          kicked: true,
+        });
+      }
+    }
+    const workspace = await resolveWorkspace(
+      userId,
+      typeof requestedWorkspace === 'string' ? requestedWorkspace : undefined,
+    );
+    (req as AuthRequest).userId = userId;
+    (req as AuthRequest).workspaceId = String(workspace._id);
+    next();
+  })().catch(next);
 };
 const requireAdmin = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -714,12 +742,21 @@ router.post('/auth/login', requireDatabase, wrap(async (req, res) => {
       requiresEmailVerification: true,
     });
   }
+  if ((user as any).isBanned) {
+    const reason = String((user as any).banReason || '').trim();
+    return res.status(403).json({
+      error: reason
+        ? `Your account has been permanently banned from ResearchLens. Reason: ${reason}`
+        : 'Your account has been permanently banned from ResearchLens.',
+      banned: true,
+    });
+  }
   if (process.env.ADMIN_EMAIL?.toLowerCase() === user.email && (user as any).role !== 'admin') {
     (user as any).role = 'admin';
     await user.save();
   }
   return res.json({
-    token: jwt.sign({ sub: String(user._id) }, key, { expiresIn: '8h' }),
+    token: jwt.sign({ sub: String(user._id), ver: Number((user as any).tokenVersion ?? 0) }, key, { expiresIn: '8h' }),
     user: publicUser(user),
   });
 }));
@@ -936,8 +973,149 @@ router.post('/auth/reset-password', requireDatabase, heavyLimiter, wrap(async (r
 
 // Administrator-only account overview. All authorization is enforced server-side.
 router.get('/admin/users', requireDatabase, authenticate, requireAdmin, wrap(async (_req, res) => {
-  const users = await User.find().select('name email role createdAt').sort({ createdAt: -1 }).lean();
+  const users = await User.find()
+    .select('name email role createdAt isBanned bannedAt banReason kickedOutAt reports')
+    .sort({ createdAt: -1 })
+    .lean();
   return res.json({ users });
+}));
+
+const banUserSchema = z.object({
+  reason: z.string().trim().max(500).optional(),
+});
+
+const reportUserSchema = z.object({
+  reason: z.string().trim().min(3, 'Provide a clear reason for the report.').max(500),
+  severity: z.enum(['low', 'medium', 'high', 'critical']).default('medium'),
+});
+
+router.post('/admin/users/:userId/ban', requireDatabase, authenticate, requireAdmin, wrap(async (req, res) => {
+  const { userId } = req.params;
+  if (!/^[a-f\d]{24}$/i.test(userId)) {
+    return res.status(400).json({ error: 'Invalid user identifier.' });
+  }
+  if (String(req.userId) === userId) {
+    return res.status(400).json({ error: 'You cannot ban your own administrator account.' });
+  }
+  const parsed = banUserSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid ban payload.' });
+  }
+  const target = (await User.findById(userId)) as any;
+  if (!target) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+  if (target.role === 'admin') {
+    return res.status(403).json({ error: 'Administrator accounts cannot be banned here.' });
+  }
+  target.isBanned = true;
+  target.bannedAt = new Date();
+  target.banReason = parsed.data.reason?.trim() || 'Violated platform guidelines.';
+  target.bannedBy = req.userId;
+  target.kickedOutAt = new Date();
+  target.tokenVersion = Number(target.tokenVersion ?? 0) + 1;
+  await target.save();
+
+  return res.json({
+    ok: true,
+    message: `${target.name} has been permanently banned and signed out.`,
+    user: {
+      _id: String(target._id),
+      isBanned: true,
+      bannedAt: target.bannedAt,
+      banReason: target.banReason,
+      kickedOutAt: target.kickedOutAt,
+    },
+  });
+}));
+
+router.post('/admin/users/:userId/unban', requireDatabase, authenticate, requireAdmin, wrap(async (req, res) => {
+  const { userId } = req.params;
+  if (!/^[a-f\d]{24}$/i.test(userId)) {
+    return res.status(400).json({ error: 'Invalid user identifier.' });
+  }
+  const target = (await User.findById(userId)) as any;
+  if (!target) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+  target.isBanned = false;
+  target.bannedAt = null;
+  target.banReason = '';
+  target.bannedBy = null;
+  await target.save();
+
+  return res.json({
+    ok: true,
+    message: `${target.name} has been unbanned.`,
+    user: {
+      _id: String(target._id),
+      isBanned: false,
+      bannedAt: null,
+      banReason: '',
+    },
+  });
+}));
+
+router.post('/admin/users/:userId/kick', requireDatabase, authenticate, requireAdmin, wrap(async (req, res) => {
+  const { userId } = req.params;
+  if (!/^[a-f\d]{24}$/i.test(userId)) {
+    return res.status(400).json({ error: 'Invalid user identifier.' });
+  }
+  if (String(req.userId) === userId) {
+    return res.status(400).json({ error: 'You cannot kick out your own administrator session.' });
+  }
+  const target = (await User.findById(userId)) as any;
+  if (!target) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+  target.tokenVersion = Number(target.tokenVersion ?? 0) + 1;
+  target.kickedOutAt = new Date();
+  await target.save();
+
+  return res.json({
+    ok: true,
+    message: `${target.name} has been kicked out from all active sessions.`,
+    user: {
+      _id: String(target._id),
+      kickedOutAt: target.kickedOutAt,
+    },
+  });
+}));
+
+router.post('/admin/users/:userId/report', requireDatabase, authenticate, requireAdmin, wrap(async (req, res) => {
+  const { userId } = req.params;
+  if (!/^[a-f\d]{24}$/i.test(userId)) {
+    return res.status(400).json({ error: 'Invalid user identifier.' });
+  }
+  if (String(req.userId) === userId) {
+    return res.status(400).json({ error: 'You cannot report your own account.' });
+  }
+  const parsed = reportUserSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid report payload.' });
+  }
+  const [target, admin] = await Promise.all([
+    User.findById(userId) as Promise<any>,
+    User.findById(req.userId).select('email').lean() as Promise<{ email?: string } | null>,
+  ]);
+  if (!target) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+  const entry = {
+    reason: parsed.data.reason,
+    severity: parsed.data.severity,
+    reportedBy: req.userId,
+    reportedByEmail: admin?.email || '',
+    createdAt: new Date(),
+  };
+  target.reports = Array.isArray(target.reports) ? [...target.reports, entry] : [entry];
+  await target.save();
+
+  return res.status(201).json({
+    ok: true,
+    message: `Report filed against ${target.name}.`,
+    reports: target.reports,
+  });
 }));
 
 router.get('/admin/stats', requireDatabase, authenticate, requireAdmin, wrap(async (_req, res) => {
@@ -1014,7 +1192,7 @@ router.get('/admin/analytics', requireDatabase, authenticate, requireAdmin, wrap
       { $match: { createdAt: { $gte: sixMonthsAgo } } },
       { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } }, count: { $sum: 1 } } },
     ]),
-    User.find().select('name email role createdAt').sort({ createdAt: -1 }).limit(50).lean(),
+    User.find().select('name email role createdAt isBanned bannedAt banReason kickedOutAt reports').sort({ createdAt: -1 }).limit(100).lean(),
   ]);
 
   const mapByMonth = (rows: Array<{ _id: string; count: number }>) =>
@@ -3055,6 +3233,7 @@ router.delete('/reports/:id', requireDatabase, authenticate, wrap(async (req, re
 
 router.use('/citations', requireDatabase, citationRoutes);
 router.use('/research-gaps', requireDatabase, researchGapRoutes);
+router.use('/quizzes', requireDatabase, quizRoutes);
 router.use('/ai', aiRoutes);
 router.use(supportRoutes);
 router.use(reviewRoutes);

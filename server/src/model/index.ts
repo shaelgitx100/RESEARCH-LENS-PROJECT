@@ -12,6 +12,24 @@ const userSchema = new Schema({
   avatar: { data: Buffer, contentType: String, updatedAt: Date },
   resetTokenHash: { type: String, select: false },
   resetTokenExpiresAt: { type: Date, select: false },
+  tokenVersion: { type: Number, default: 0 },
+  isBanned: { type: Boolean, default: false, index: true },
+  bannedAt: { type: Date, default: null },
+  banReason: { type: String, maxlength: 500, default: '' },
+  bannedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  kickedOutAt: { type: Date, default: null },
+  reports: {
+    type: [
+      {
+        reason: { type: String, required: true, trim: true, maxlength: 500 },
+        severity: { type: String, enum: ['low', 'medium', 'high', 'critical'], default: 'medium' },
+        reportedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+        reportedByEmail: { type: String, default: '' },
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
+    default: [],
+  },
 }, { timestamps: true });
 type UserRecord = InferSchemaType<typeof userSchema>;
 
