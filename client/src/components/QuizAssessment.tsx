@@ -650,18 +650,24 @@ export default function QuizAssessment({ headers, onNotify }: QuizAssessmentProp
                 {currentQ.options.map((opt, idx) => {
                   const isSelected = currentSelected.includes(idx);
                   return (
-                    <button
+                    <label
                       key={`${currentQ.id}-${idx}`}
-                      type="button"
                       className={`qz-option-btn${isSelected ? ' is-selected' : ''}`}
-                      onClick={() => handleOptionToggle(currentQ, idx)}
-                      aria-pressed={isSelected}
                     >
+                      <input
+                        className="qz-answer-input"
+                        type={currentQ.type === 'multiple' ? 'checkbox' : 'radio'}
+                        name={`quiz-${activeAttempt._id}-${currentQ.id}`}
+                        checked={isSelected}
+                        onChange={() => handleOptionToggle(currentQ, idx)}
+                        aria-label={`${currentQ.type === 'true_false' ? opt[0] : OPTION_LETTERS[idx]}. ${opt}`}
+                      />
+                      <span className="qz-answer-orbit" aria-hidden="true" />
                       <span className="qz-option-key">
                         {currentQ.type === 'true_false' ? opt[0] : OPTION_LETTERS[idx]}
                       </span>
-                      <span>{opt}</span>
-                    </button>
+                      <span className="qz-option-copy">{opt}</span>
+                    </label>
                   );
                 })}
               </div>
