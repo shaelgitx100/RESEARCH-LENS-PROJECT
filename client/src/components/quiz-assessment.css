@@ -672,6 +672,7 @@
 }
 
 .qz-option-btn {
+  position: relative;
   width: 100%;
   display: flex;
   align-items: flex-start;
@@ -684,6 +685,7 @@
   background: transparent;
   color: var(--text);
   font-size: 14.5px;
+  font-family: inherit;
   line-height: 1.52;
   text-align: left;
   cursor: pointer;
@@ -691,6 +693,103 @@
     background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1),
     border-left-color 0.18s cubic-bezier(0.22, 1, 0.36, 1),
     padding-left 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* From Uiverse.io by risabbir - https://uiverse.io/risabbir/good-chicken-7
+MIT License, Copyright (c) risabbir (R. Sabbir) */
+.qz-option-btn:nth-child(3n + 1) { --qz-radio-accent: #00a6ff; }
+.qz-option-btn:nth-child(3n + 2) { --qz-radio-accent: #e900ff; }
+.qz-option-btn:nth-child(3n) { --qz-radio-accent: #00ffc2; }
+
+.qz-answer-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+  border: 0;
+}
+
+.qz-answer-orbit {
+  position: relative;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  place-items: center;
+  margin-top: 2px;
+  border: 2px solid #5c5e79;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  transition: transform .4s cubic-bezier(.175, .885, .32, 1.275), border-color .3s ease, box-shadow .3s ease;
+}
+
+.qz-answer-orbit::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--qz-radio-accent);
+  transform: scale(0);
+  transition: transform .3s cubic-bezier(.23, 1, .32, 1);
+}
+
+.qz-answer-orbit::after {
+  content: '';
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border: 2px solid transparent;
+  border-top-color: var(--qz-radio-accent);
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(.8);
+  transition: opacity .3s ease, transform .4s ease;
+  pointer-events: none;
+}
+
+.qz-option-btn:hover .qz-answer-input:not(:checked) + .qz-answer-orbit {
+  transform: scale(1.1);
+  border-color: #8a8daf;
+}
+
+.qz-answer-input:checked + .qz-answer-orbit {
+  transform: scale(.9);
+  border-color: var(--qz-radio-accent);
+}
+
+.qz-answer-input:checked + .qz-answer-orbit::before {
+  transform: scale(1);
+}
+
+.qz-answer-input:checked + .qz-answer-orbit::after {
+  opacity: 1;
+  transform: scale(1.3);
+  animation: qz-answer-orbit 2.5s infinite linear;
+  box-shadow: 0 0 20px var(--qz-radio-accent), 0 0 44px color-mix(in srgb, var(--qz-radio-accent) 20%, transparent);
+}
+
+.qz-answer-input:focus-visible + .qz-answer-orbit {
+  outline: 2px solid var(--qz-radio-accent);
+  outline-offset: 4px;
+}
+
+.qz-option-copy {
+  min-width: 0;
+  transition: color .3s ease, font-weight .3s ease;
+}
+
+.qz-answer-input:checked ~ .qz-option-copy {
+  color: var(--text);
+  font-weight: 700;
+}
+
+@keyframes qz-answer-orbit {
+  to { transform: rotate(360deg) scale(1.3); }
 }
 
 .qz-option-btn:hover:not(.is-correct):not(.is-wrong) {

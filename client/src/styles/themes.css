@@ -95,3 +95,226 @@
   .appearance-options { grid-template-columns: 1fr; }
   .appearance-option { min-height: 160px; }
 }
+/* From Uiverse.io by andrew-demchenk0 - https://uiverse.io/andrew-demchenk0/nasty-frog-73
+MIT License, Copyright (c) andrew-demchenk0 (A) */
+.rl-theme-switch {
+  --rl-theme-switch-bg: #fff;
+  --rl-theme-switch-ink: #323232;
+  position: relative;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  place-items: center;
+  border: 2px solid var(--rl-theme-switch-ink);
+  border-radius: 50%;
+  background: var(--rl-theme-switch-bg);
+  box-shadow: 4px 4px var(--rl-theme-switch-ink);
+  color: var(--rl-theme-switch-ink);
+  cursor: pointer;
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+
+.rl-theme-switch:active {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 var(--rl-theme-switch-ink);
+}
+
+.rl-theme-switch-input {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 50%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.rl-theme-switch:has(.rl-theme-switch-input:focus-visible) {
+  outline: 3px solid #00a6ff;
+  outline-offset: 4px;
+}
+
+.rl-theme-icon {
+  position: absolute;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  pointer-events: none;
+}
+
+.rl-theme-icon-moon,
+.rl-theme-icon-sun {
+  display: block;
+  transform-origin: center;
+  transition: opacity 320ms ease, transform 420ms cubic-bezier(.2, .8, .2, 1), filter 320ms ease;
+}
+
+.rl-theme-icon-moon {
+  fill: var(--rl-theme-switch-ink);
+  opacity: 1;
+  transform: rotate(0) scale(1);
+  filter: drop-shadow(0 0 0 transparent);
+}
+
+.rl-theme-icon-sun {
+  stroke: var(--rl-theme-switch-ink);
+  opacity: 0;
+  transform: rotate(-85deg) scale(.48);
+  filter: drop-shadow(0 0 0 transparent);
+}
+
+.rl-theme-switch-input:checked ~ .rl-theme-icon-sun {
+  opacity: 1;
+  transform: rotate(0) scale(1);
+  filter: drop-shadow(0 0 5px rgb(255 211 100 / 66%));
+  animation: rl-sun-arrive 460ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.rl-theme-switch-input:checked ~ .rl-theme-icon-moon {
+  opacity: 0;
+  transform: rotate(82deg) scale(.5);
+  filter: drop-shadow(0 0 4px rgb(135 225 255 / 50%));
+  animation: rl-moon-set 360ms ease-in both;
+}
+
+.app .topbar .topbar-theme-switch {
+  --rl-theme-switch-ink: var(--topbar-text);
+  transform-style: preserve-3d;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border: 1px solid var(--topbar-control-border);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--topbar-control-bg) 88%, white), var(--topbar-control-bg) 62%, color-mix(in srgb, var(--topbar-control-bg) 82%, black));
+  color: var(--topbar-text);
+  box-shadow: inset 0 1px 0 var(--topbar-glass-highlight), inset 0 -2px 4px rgb(0 0 0 / 20%), 0 3px 0 rgb(0 0 0 / 30%), 0 6px 12px rgb(0 0 0 / 20%);
+}
+
+.app .topbar .topbar-theme-switch::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  opacity: 0;
+  background:
+    radial-gradient(circle at 19% 24%, #f4fbff 0 1px, transparent 1.7px),
+    radial-gradient(circle at 76% 20%, #8beaff 0 1px, transparent 1.8px),
+    radial-gradient(circle at 27% 77%, #c9b7ff 0 1px, transparent 1.8px),
+    radial-gradient(circle at 79% 73%, #e4fbff 0 1px, transparent 1.7px);
+  pointer-events: none;
+  transition: opacity 220ms ease, background 220ms ease;
+}
+
+.app .topbar .topbar-theme-switch::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 1;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: #dffaff;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.app .topbar .topbar-theme-switch:not(:has(.rl-theme-switch-input:checked))::before {
+  opacity: .9;
+  animation: rl-night-stars 3.4s ease-in-out infinite alternate;
+}
+
+.app .topbar .topbar-theme-switch:not(:has(.rl-theme-switch-input:checked))::after {
+  opacity: .9;
+  filter: drop-shadow(0 0 4px #83eaff);
+}
+
+.app .topbar .topbar-theme-switch:has(.rl-theme-switch-input:checked) {
+  --rl-theme-switch-ink: #694813;
+  background: radial-gradient(circle at 50% 40%, #fff4bd 0 15%, #f3d36f 45%, #e9b64e 100%);
+  border-color: #e8c461;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 88%), inset 0 -2px 5px rgb(136 89 10 / 20%), 0 3px 0 rgb(107 76 25 / 45%), 0 0 13px rgb(255 202 88 / 38%), 0 6px 12px rgb(0 0 0 / 18%);
+}
+
+.app .topbar .topbar-theme-switch:has(.rl-theme-switch-input:checked)::before {
+  opacity: 1;
+  background: radial-gradient(circle at 50% 46%, rgb(255 255 224 / 78%) 0, rgb(255 217 112 / 30%) 33%, transparent 68%);
+}
+
+.app .topbar .topbar-theme-switch:has(.rl-theme-switch-input:checked)::after {
+  top: 2px;
+  right: 2px;
+  width: 7px;
+  height: 7px;
+  opacity: .95;
+  background: #fff8d5;
+  filter: drop-shadow(0 0 5px #ffc950);
+}
+
+.app .topbar .topbar-theme-switch:hover {
+  transform: perspective(110px) rotateX(9deg) translateY(-2px);
+  border-color: var(--topbar-glow);
+  color: var(--topbar-glow);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 24%), inset 0 -2px 4px rgb(0 0 0 / 18%), 0 4px 0 rgb(0 0 0 / 30%), 0 0 18px color-mix(in srgb, var(--topbar-glow) 34%, transparent), 0 8px 15px rgb(0 0 0 / 24%);
+}
+
+.app .topbar .topbar-theme-switch:has(.rl-theme-switch-input:checked):hover {
+  color: #694813;
+  border-color: #ffe18a;
+  box-shadow: inset 0 1px 0 #fff, 0 4px 0 rgb(107 76 25 / 38%), 0 0 18px rgb(255 202 88 / 60%), 0 8px 15px rgb(0 0 0 / 22%);
+}
+
+.app .topbar .topbar-theme-switch:active {
+  transform: perspective(110px) rotateX(4deg) translate(2px, 3px);
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 24%), 0 1px 0 rgb(0 0 0 / 22%);
+}
+
+.app .topbar .topbar-theme-switch .rl-theme-icon {
+  width: 23px;
+  height: 23px;
+}
+
+.app .topbar .topbar-theme-switch:has(.rl-theme-switch-input:checked):hover .rl-theme-icon-sun {
+  transform: rotate(14deg) scale(1.08);
+  filter: drop-shadow(0 0 7px rgb(255 221 130 / 84%));
+}
+
+.app .topbar .topbar-theme-switch:not(:has(.rl-theme-switch-input:checked)):hover .rl-theme-icon-moon {
+  transform: rotate(-10deg) translateY(-1px) scale(1.08);
+  filter: drop-shadow(0 0 5px rgb(132 225 255 / 80%));
+}
+
+@keyframes rl-sun-arrive {
+  0% { opacity: 0; transform: rotate(-85deg) scale(.48); }
+  68% { opacity: 1; transform: rotate(8deg) scale(1.12); }
+  100% { opacity: 1; transform: rotate(0) scale(1); }
+}
+
+@keyframes rl-moon-set {
+  0% { opacity: 1; transform: rotate(0) scale(1); }
+  100% { opacity: 0; transform: rotate(82deg) scale(.5); }
+}
+
+@keyframes rl-night-stars {
+  from { opacity: .56; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rl-theme-switch,
+  .app .topbar .topbar-theme-switch::before,
+  .app .topbar .topbar-theme-switch::after {
+    transition: none;
+    animation: none;
+  }
+  .rl-theme-icon-sun,
+  .rl-theme-icon-moon {
+    transition: none;
+    animation: none !important;
+  }
+}
