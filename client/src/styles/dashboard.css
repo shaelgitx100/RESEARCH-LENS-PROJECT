@@ -618,6 +618,83 @@
   color: var(--accent);
 }
 
+/* Role-specific glyph choreography: a quiet, staggered one-shot entrance. */
+.content > .metrics .metric-icon { position: relative; overflow: visible; }
+.content > .metrics .metric-icon svg { position: relative; z-index: 1; transform-origin: center; }
+.content > .metrics .metric-icon svg path,
+.content > .metrics .metric-icon svg circle,
+.content > .metrics .metric-icon svg line,
+.content > .metrics .metric-icon svg rect,
+.content > .metrics .metric-icon svg polyline {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 0;
+}
+.content > .metrics .metric-icon-library svg path,
+.content > .metrics .metric-icon-library svg line { animation: metric-line-reveal .72s ease-out both; }
+.content > .metrics .metric-icon-library svg > :nth-child(1) { animation-delay: .04s; }
+.content > .metrics .metric-icon-library svg > :nth-child(2) { animation-delay: .13s; }
+.content > .metrics .metric-icon-library svg > :nth-child(3) { animation-delay: .22s; }
+.content > .metrics .metric-icon-library svg > :nth-child(4) { animation-delay: .31s; }
+.content > .metrics .metric-icon-projects svg { animation: metric-folder-open .72s cubic-bezier(.2,.7,.2,1) both; }
+.content > .metrics .metric-icon-projects svg > :nth-child(n+2) { animation: metric-line-reveal .52s ease-out both; }
+.content > .metrics .metric-icon-projects svg > :nth-child(2) { animation-delay: .2s; }
+.content > .metrics .metric-icon-projects svg > :nth-child(3) { animation-delay: .3s; }
+.content > .metrics .metric-icon-gaps { animation: metric-bulb-glow .9s ease-out both; }
+.content > .metrics .metric-icon-gaps svg path,
+.content > .metrics .metric-icon-gaps svg line { animation: metric-line-reveal .7s ease-out both; }
+.content > .metrics .metric-icon-gaps svg > :nth-child(2) { animation-delay: .16s; }
+.content > .metrics .metric-icon-gaps svg > :nth-child(3) { animation-delay: .28s; }
+.content > .metrics .metric-icon-questions::after { position: absolute; inset: -5px; border: 1px solid color-mix(in srgb,var(--accent) 65%,transparent); border-radius: 50%; content: ""; opacity: 0; pointer-events: none; animation: metric-question-pulse .85s ease-out both; }
+.content > .metrics .metric-icon-questions svg path { transform-box: fill-box; transform-origin: center; animation: metric-question-reveal .58s cubic-bezier(.2,.7,.2,1) both; }
+.content > .metrics .metric-icon-questions svg > :first-child { animation-delay: .12s; }
+.content > .metrics .metric:nth-child(2) .metric-icon-projects svg,
+.content > .metrics .metric:nth-child(2) .metric-icon-projects svg > * { animation-delay: .12s; }
+.content > .metrics .metric:nth-child(3) .metric-icon-gaps,
+.content > .metrics .metric:nth-child(3) .metric-icon-gaps svg > * { animation-delay: .24s; }
+.content > .metrics .metric:nth-child(4) .metric-icon-questions::after,
+.content > .metrics .metric:nth-child(4) .metric-icon-questions svg > * { animation-delay: .36s; }
+.content > .metrics .metric:hover .metric-icon-library svg path,
+.content > .metrics .metric:focus-within .metric-icon-library svg path,
+.content > .metrics .metric:hover .metric-icon-library svg line,
+.content > .metrics .metric:focus-within .metric-icon-library svg line,
+.content > .metrics .metric:hover .metric-icon-projects svg,
+.content > .metrics .metric:focus-within .metric-icon-projects svg,
+.content > .metrics .metric:hover .metric-icon-projects svg > *,
+.content > .metrics .metric:focus-within .metric-icon-projects svg > *,
+.content > .metrics .metric:hover .metric-icon-gaps,
+.content > .metrics .metric:focus-within .metric-icon-gaps,
+.content > .metrics .metric:hover .metric-icon-gaps svg > *,
+.content > .metrics .metric:focus-within .metric-icon-gaps svg > *,
+.content > .metrics .metric:hover .metric-icon-questions::after,
+.content > .metrics .metric:focus-within .metric-icon-questions::after,
+.content > .metrics .metric:hover .metric-icon-questions svg path,
+.content > .metrics .metric:focus-within .metric-icon-questions svg path { animation-iteration-count: 1; }
+.content > .metrics .metric:not(.metric-icon-visible) .metric-icon,
+.content > .metrics .metric:not(.metric-icon-visible) .metric-icon::after,
+.content > .metrics .metric:not(.metric-icon-visible) .metric-icon svg,
+.content > .metrics .metric:not(.metric-icon-visible) .metric-icon svg > * { animation: none; }
+.content > .metrics .metric:hover .metric-icon-library svg > *,
+.content > .metrics .metric:focus-within .metric-icon-library svg > * { animation: metric-line-reveal-interact .58s ease-out both; }
+.content > .metrics .metric:hover .metric-icon-projects svg,
+.content > .metrics .metric:focus-within .metric-icon-projects svg { animation: metric-folder-open .58s ease-out both; }
+.content > .metrics .metric:hover .metric-icon-projects svg > :nth-child(n+2),
+.content > .metrics .metric:focus-within .metric-icon-projects svg > :nth-child(n+2) { animation: metric-line-reveal-interact .48s ease-out both; }
+.content > .metrics .metric:hover .metric-icon-gaps,
+.content > .metrics .metric:focus-within .metric-icon-gaps { animation: metric-bulb-glow .72s ease-out both; }
+.content > .metrics .metric:hover .metric-icon-gaps svg > *,
+.content > .metrics .metric:focus-within .metric-icon-gaps svg > * { animation: metric-line-reveal-interact .58s ease-out both; }
+.content > .metrics .metric:hover .metric-icon-questions::after,
+.content > .metrics .metric:focus-within .metric-icon-questions::after { animation: metric-question-pulse .72s ease-out both; }
+.content > .metrics .metric:hover .metric-icon-questions svg path,
+.content > .metrics .metric:focus-within .metric-icon-questions svg path { animation: metric-question-reveal-interact .48s ease-out both; }
+@keyframes metric-line-reveal { from { stroke-dashoffset: 48; opacity: .35; } to { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes metric-line-reveal-interact { from { stroke-dashoffset: 48; opacity: .35; } to { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes metric-folder-open { from { transform: perspective(80px) rotateX(-8deg) scale(.94); filter: drop-shadow(0 0 0 transparent); } to { transform: perspective(80px) rotateX(0) scale(1); filter: drop-shadow(0 0 5px color-mix(in srgb,var(--accent) 35%,transparent)); } }
+@keyframes metric-bulb-glow { 0% { filter: drop-shadow(0 0 0 transparent); } 48% { filter: drop-shadow(0 0 8px color-mix(in srgb,var(--accent) 48%,transparent)); } 100% { filter: drop-shadow(0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)); } }
+@keyframes metric-question-reveal { from { opacity: 0; transform: scale(.68); } to { opacity: 1; transform: scale(1); } }
+@keyframes metric-question-reveal-interact { from { opacity: 0; transform: scale(.68); } to { opacity: 1; transform: scale(1); } }
+@keyframes metric-question-pulse { 0% { opacity: .55; transform: scale(.72); } 100% { opacity: 0; transform: scale(1.22); } }
+
 .content > .metrics .metric-value {
   margin-top: 17px;
   font-family: "Onest", sans-serif;
@@ -847,6 +924,31 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .content > .metrics .metric-icon,
+  .content > .metrics .metric-icon::after,
+  .content > .metrics .metric-icon svg {
+    animation: none !important;
+    will-change: auto;
+  }
+
+  .content > .metrics .metric-icon { animation: none !important; }
+
+  .content > .metrics .metric-icon::after,
+  .content > .metrics .metric-icon svg > * {
+    animation: none !important;
+  }
+
+  .content > .metrics .metric-icon svg path,
+  .content > .metrics .metric-icon svg circle,
+  .content > .metrics .metric-icon svg line,
+  .content > .metrics .metric-icon svg rect,
+  .content > .metrics .metric-icon svg polyline {
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transform: none;
+  }
+
   .scroll-reveal,
   .content > .page-heading:not(.sub-heading) > div:first-child > p:first-of-type::after {
     opacity: 1;

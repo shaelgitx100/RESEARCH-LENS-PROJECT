@@ -630,7 +630,19 @@ function ReleaseNotificationList({items,limit,onSelect}:{items:ReleaseNotificati
 function Metric({icon:Icon,label,value,change,highlight}:{icon:any,label:string,value:string,change:string,highlight?:boolean}){
  const runAction=useContext(MetricActionContext),actions=metricMenuItems[label]||[];
  const [menuOpen,setMenuOpen]=useState(false);
+ const [iconVisible,setIconVisible]=useState(false);
+ const metricRef=useRef<HTMLDivElement>(null);
  const menuRef=useRef<HTMLDivElement>(null),triggerRef=useRef<HTMLButtonElement>(null);
+ useEffect(()=>{
+  const node=metricRef.current;
+  if(!node)return;
+  if(!('IntersectionObserver' in window)){setIconVisible(true);return}
+  const observer=new IntersectionObserver(entries=>{
+   if(entries.some(entry=>entry.isIntersecting)){setIconVisible(true);observer.disconnect()}
+  },{threshold:.22});
+  observer.observe(node);
+  return()=>observer.disconnect();
+ },[]);
  useEffect(()=>{
   if(!menuOpen)return;
   const outside=(event:MouseEvent)=>{if(menuRef.current&&!menuRef.current.contains(event.target as Node))setMenuOpen(false)};
@@ -649,9 +661,9 @@ function Metric({icon:Icon,label,value,change,highlight}:{icon:any,label:string,
   const next=event.key==='Home'?0:event.key==='End'?items.length-1:event.key==='ArrowDown'?(current+1)%items.length:(current<=0?items.length-1:current-1);
   items[next].focus();
  };
- return <div className={'metric '+(menuOpen?'metric-menu-open':'')}>
+ return <div ref={metricRef} className={'metric '+(menuOpen?'metric-menu-open ':'')+(iconVisible?'metric-icon-visible':'')}>
   <div className="metric-top">
-   <div className={'metric-icon '+(highlight?'highlight':'')}><Icon size={17}/></div>
+   <div className={'metric-icon '+(highlight?'highlight ':'')+'metric-icon-'+(label==='Papers collected'?'library':label==='Research projects'?'projects':label==='Research gaps'?'gaps':'questions')} aria-hidden="true"><Icon size={17}/></div>
    <div className="metric-menu-anchor" ref={menuRef}>
     <button ref={triggerRef} type="button" className="metric-menu-trigger" aria-label={`${label} options`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(open=>!open)}><MoreHorizontal size={17}/></button>
     {menuOpen&&<div className="metric-menu" role="menu" aria-label={`${label} actions`} onKeyDown={handleKeyDown}>{actions.map(item=>{const ActionIcon=item.icon;return <button key={item.action} type="button" role="menuitem" onClick={()=>{setMenuOpen(false);triggerRef.current?.focus();runAction(item.action)}}><ActionIcon size={15}/><span>{item.label}</span></button>})}</div>}
