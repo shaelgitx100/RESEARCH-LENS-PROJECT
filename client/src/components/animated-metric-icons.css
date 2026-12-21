@@ -1,0 +1,336 @@
+/* Animated Dashboard Metric Icons — Visible staggered draw + subtle cyan glow + hover replay */
+
+.metric-icon-svg {
+  overflow: visible;
+  display: block;
+}
+
+/* Ensure the icon container never clips glow or pulse rings */
+.content > .metrics .metric-icon {
+  overflow: visible;
+  position: relative;
+}
+
+/* ── Card 1: Library (Sequential Line Reveal + Gentle Glow) ── */
+.metric-icon-library {
+  --card-delay: 120ms;
+  animation: metricCyanAmbient 3.6s ease-in-out calc(var(--card-delay) + 900ms) infinite;
+}
+
+.metric-icon-library .lib-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: metricLibDraw 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.metric-icon-library .lib-line-1 { animation-delay: calc(var(--card-delay) + 0ms); }
+.metric-icon-library .lib-line-2 { animation-delay: calc(var(--card-delay) + 120ms); }
+.metric-icon-library .lib-line-3 { animation-delay: calc(var(--card-delay) + 240ms); }
+.metric-icon-library .lib-line-4 { animation-delay: calc(var(--card-delay) + 360ms); }
+
+.metric:hover .metric-icon-library .lib-line {
+  animation: metricLibDrawHover 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.metric:hover .metric-icon-library .lib-line-1 { animation-delay: 0ms; }
+.metric:hover .metric-icon-library .lib-line-2 { animation-delay: 90ms; }
+.metric:hover .metric-icon-library .lib-line-3 { animation-delay: 180ms; }
+.metric:hover .metric-icon-library .lib-line-4 { animation-delay: 270ms; }
+
+@keyframes metricLibDraw {
+  0% { stroke-dashoffset: 1; opacity: 0.2; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes metricLibDrawHover {
+  0% { stroke-dashoffset: 1; opacity: 0.3; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+/* ── Card 2: Folder (Opening + Sequential Content Reveal) ── */
+.metric-icon-folder {
+  --card-delay: 280ms;
+  animation: metricCyanAmbient 3.6s ease-in-out calc(var(--card-delay) + 1100ms) infinite;
+}
+
+.metric-icon-folder .folder-body {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: metricFolderOpen 820ms cubic-bezier(0.22, 1, 0.36, 1) var(--card-delay) both;
+}
+
+.metric-icon-folder .folder-bar {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: metricFolderBar 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.metric-icon-folder .folder-bar-1 { animation-delay: calc(var(--card-delay) + 420ms); }
+.metric-icon-folder .folder-bar-2 { animation-delay: calc(var(--card-delay) + 540ms); }
+.metric-icon-folder .folder-bar-3 { animation-delay: calc(var(--card-delay) + 660ms); }
+
+.metric:hover .metric-icon-folder .folder-body {
+  animation: metricFolderOpenHover 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.metric:hover .metric-icon-folder .folder-bar {
+  animation: metricFolderBarHover 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.metric:hover .metric-icon-folder .folder-bar-1 { animation-delay: 160ms; }
+.metric:hover .metric-icon-folder .folder-bar-2 { animation-delay: 260ms; }
+.metric:hover .metric-icon-folder .folder-bar-3 { animation-delay: 360ms; }
+
+/* Make the Research projects dashboard card read as interactive at a glance.
+   The SVG tilt and independently staggered contents remain visible even after
+   the initial stroke-draw animation has completed. */
+.metric:hover .metric-icon-folder,
+.metric:focus-within .metric-icon-folder {
+  transform: translateY(-2px) rotate(-7deg) scale(1.13);
+  filter: drop-shadow(0 0 7px rgba(34, 211, 238, 0.48));
+  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 240ms ease;
+}
+
+.metric .metric-icon-folder {
+  transform-origin: 50% 58%;
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 260ms ease;
+}
+
+.metric-icon-folder .folder-body,
+.metric-icon-folder .folder-bar {
+  transform-box: fill-box;
+  transform-origin: center center;
+}
+
+/* Trigger directly from the icon too, so hovering the glyph is sufficient. */
+.metric-icon-folder:hover {
+  animation: metricFolderIconHover 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes metricFolderIconHover {
+  0% { transform: translateY(0) rotate(0) scale(1); filter: drop-shadow(0 0 0 rgba(34, 211, 238, 0)); }
+  42% { transform: translateY(-3px) rotate(-9deg) scale(1.2); filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.7)); }
+  72% { transform: translateY(1px) rotate(4deg) scale(1.08); filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.48)); }
+  100% { transform: translateY(-2px) rotate(-5deg) scale(1.14); filter: drop-shadow(0 0 7px rgba(34, 211, 238, 0.5)); }
+}
+
+.metric:hover .metric-icon-folder .folder-body,
+.metric:focus-within .metric-icon-folder .folder-body {
+  animation: metricFolderTactileOpen 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.metric:hover .metric-icon-folder .folder-bar,
+.metric:focus-within .metric-icon-folder .folder-bar {
+  animation: metricFolderTactileContent 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.metric:hover .metric-icon-folder .folder-bar-1,
+.metric:focus-within .metric-icon-folder .folder-bar-1 { animation-delay: 60ms; }
+.metric:hover .metric-icon-folder .folder-bar-2,
+.metric:focus-within .metric-icon-folder .folder-bar-2 { animation-delay: 115ms; }
+.metric:hover .metric-icon-folder .folder-bar-3,
+.metric:focus-within .metric-icon-folder .folder-bar-3 { animation-delay: 170ms; }
+
+@keyframes metricFolderTactileOpen {
+  0% { transform: translateY(1px) scaleY(0.94) scaleX(0.98); }
+  58% { transform: translateY(-1.5px) scaleY(1.08) scaleX(1.02); filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.68)); }
+  100% { transform: translateY(0) scale(1); filter: drop-shadow(0 0 2px rgba(34, 211, 238, 0.24)); }
+}
+
+@keyframes metricFolderTactileContent {
+  0% { opacity: 0.45; transform: translateY(2px) scaleY(0.72); }
+  72% { opacity: 1; transform: translateY(-1px) scaleY(1.12); }
+  100% { opacity: 1; transform: translateY(0) scaleY(1); }
+}
+
+@keyframes metricFolderOpen {
+  0% {
+    stroke-dashoffset: 1;
+    transform: scaleY(0.8) scaleX(0.92);
+    opacity: 0.25;
+  }
+  70% {
+    stroke-dashoffset: 0;
+    transform: scaleY(1.06) scaleX(1.02);
+    opacity: 1;
+    filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.65));
+  }
+  100% {
+    stroke-dashoffset: 0;
+    transform: scaleY(1) scaleX(1);
+    opacity: 1;
+    filter: drop-shadow(0 0 2px rgba(34, 211, 238, 0.2));
+  }
+}
+
+@keyframes metricFolderOpenHover {
+  0% { transform: scaleY(0.9) scaleX(0.96); }
+  55% { transform: scaleY(1.08) scaleX(1.03); filter: drop-shadow(0 0 9px rgba(34, 211, 238, 0.72)); }
+  100% { transform: scaleY(1) scaleX(1); filter: drop-shadow(0 0 2px rgba(34, 211, 238, 0.2)); }
+}
+
+@keyframes metricFolderBar {
+  0% { stroke-dashoffset: 1; opacity: 0; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes metricFolderBarHover {
+  0% { stroke-dashoffset: 1; opacity: 0.1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+/* ── Card 3: Lightbulb (Illumination + Sequential Base Reveal) ── */
+.metric-icon-bulb {
+  --card-delay: 440ms;
+}
+
+.metric-icon-bulb .bulb-outline {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: metricBulbDraw 820ms cubic-bezier(0.22, 1, 0.36, 1) var(--card-delay) both;
+}
+
+.metric-icon-bulb .bulb-glow-core {
+  transform-box: fill-box;
+  transform-origin: center center;
+  opacity: 0;
+  animation: metricBulbCore 3.4s ease-in-out calc(var(--card-delay) + 320ms) infinite;
+}
+
+.metric-icon-bulb .bulb-base-1 {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: metricBulbBase 400ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-delay) + 520ms) both;
+}
+
+.metric-icon-bulb .bulb-base-2 {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: metricBulbBase 400ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-delay) + 660ms) both;
+}
+
+.metric:hover .metric-icon-bulb .bulb-glow-core {
+  animation: metricBulbCoreHover 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.metric:hover .metric-icon-bulb .bulb-base-1 {
+  animation: metricBulbBaseHover 360ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+.metric:hover .metric-icon-bulb .bulb-base-2 {
+  animation: metricBulbBaseHover 360ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both;
+}
+
+@keyframes metricBulbDraw {
+  0% { stroke-dashoffset: 1; opacity: 0.25; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes metricBulbCore {
+  0%, 100% { opacity: 0.2; transform: scale(0.85); }
+  45% { opacity: 0.9; transform: scale(1.22); }
+}
+
+@keyframes metricBulbCoreHover {
+  0% { opacity: 0.2; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.3); }
+  100% { opacity: 0.45; transform: scale(1.05); }
+}
+
+@keyframes metricBulbBase {
+  0% { stroke-dashoffset: 1; opacity: 0; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes metricBulbBaseHover {
+  0% { stroke-dashoffset: 1; opacity: 0.15; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+/* ── Card 4: Question Circle (Reveal + Circular Pulse) ── */
+.metric-icon-question {
+  --card-delay: 600ms;
+}
+
+.metric-icon-question .q-circle {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: metricQCircleDraw 760ms cubic-bezier(0.22, 1, 0.36, 1) var(--card-delay) both;
+}
+
+.metric-icon-question .q-mark {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: metricQMarkReveal 560ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-delay) + 320ms) both;
+}
+
+.metric-icon-question .q-dot {
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: metricQDotReveal 400ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-delay) + 520ms) both;
+}
+
+.metric-icon-question .q-pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center center;
+  opacity: 0;
+  animation: metricQPulse 2.8s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-delay) + 420ms) infinite;
+}
+
+.metric:hover .metric-icon-question .q-mark {
+  animation: metricQMarkHover 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.metric:hover .metric-icon-question .q-pulse-ring {
+  animation: metricQPulseHover 950ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes metricQCircleDraw {
+  0% { stroke-dashoffset: 1; opacity: 0.2; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes metricQMarkReveal {
+  0% { stroke-dashoffset: 1; opacity: 0; transform: scale(0.72); }
+  100% { stroke-dashoffset: 0; opacity: 1; transform: scale(1); }
+}
+
+@keyframes metricQMarkHover {
+  0% { stroke-dashoffset: 1; opacity: 0.25; transform: scale(0.8); }
+  100% { stroke-dashoffset: 0; opacity: 1; transform: scale(1); }
+}
+
+@keyframes metricQDotReveal {
+  0% { opacity: 0; transform: scale(0.2); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes metricQPulse {
+  0% { opacity: 0.72; transform: scale(0.88); filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.6)); }
+  65% { opacity: 0; transform: scale(1.42); filter: drop-shadow(0 0 0 rgba(34, 211, 238, 0)); }
+  100% { opacity: 0; transform: scale(1.42); }
+}
+
+@keyframes metricQPulseHover {
+  0% { opacity: 0.85; transform: scale(0.88); filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.7)); }
+  100% { opacity: 0; transform: scale(1.48); filter: drop-shadow(0 0 0 rgba(34, 211, 238, 0)); }
+}
+
+@keyframes metricCyanAmbient {
+  0%, 100% { filter: drop-shadow(0 0 1px rgba(34, 211, 238, 0.14)); }
+  50% { filter: drop-shadow(0 0 7px rgba(34, 211, 238, 0.62)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metric-icon-svg,
+  .metric-icon-svg * {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .metric-icon-question .q-pulse-ring {
+    opacity: 0 !important;
+  }
+}
