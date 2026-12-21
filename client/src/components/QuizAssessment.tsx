@@ -20,6 +20,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+// The Vite CSS module declaration may be unavailable in the editor's current TS project.
+// @ts-ignore - side-effect stylesheet import (quiz-assessment.css)
 import './quiz-assessment.css';
 
 interface QuizAssessmentProps {
@@ -657,7 +659,7 @@ export default function QuizAssessment({ headers, onNotify }: QuizAssessmentProp
                       <input
                         className="qz-answer-input"
                         type={currentQ.type === 'multiple' ? 'checkbox' : 'radio'}
-                        name={`quiz-${activeAttempt._id}-${currentQ.id}`}
+                        name={`quiz-${activeAttempt.attemptId}-${currentQ.id}`}
                         checked={isSelected}
                         onChange={() => handleOptionToggle(currentQ, idx)}
                         aria-label={`${currentQ.type === 'true_false' ? opt[0] : OPTION_LETTERS[idx]}. ${opt}`}
