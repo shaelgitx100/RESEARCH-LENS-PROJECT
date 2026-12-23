@@ -110,19 +110,85 @@
 }
 
 .dashboard-hero-particles {
+  --hero-p1: var(--accent);
+  --hero-p2: color-mix(in srgb, var(--accent) 55%, #8b5cf6);
+  --hero-p3: color-mix(in srgb, var(--accent) 60%, #38bdf8);
   position: absolute;
   z-index: 0;
   inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
   background-image:
-    radial-gradient(2px 2px at 14% 32%, rgba(139, 222, 255, .72) 0 45%, transparent 100%),
-    radial-gradient(2px 2px at 72% 24%, rgba(102, 206, 236, .55) 0 45%, transparent 100%),
-    radial-gradient(1.5px 1.5px at 86% 68%, rgba(166, 153, 255, .52) 0 45%, transparent 100%),
-    radial-gradient(2px 2px at 48% 82%, rgba(96, 225, 201, .48) 0 45%, transparent 100%),
-    radial-gradient(1px 1px at 31% 57%, rgba(151, 200, 255, .56) 0 45%, transparent 100%);
-  opacity: .45;
+    radial-gradient(2.5px 2.5px at 14% 32%, color-mix(in srgb, var(--hero-p1) 82%, transparent) 0 48%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 72% 24%, color-mix(in srgb, var(--hero-p3) 72%, transparent) 0 48%, transparent 100%),
+    radial-gradient(2px 2px at 86% 68%, color-mix(in srgb, var(--hero-p2) 70%, transparent) 0 48%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 48% 82%, color-mix(in srgb, var(--hero-p1) 66%, transparent) 0 48%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 31% 57%, color-mix(in srgb, var(--hero-p3) 70%, transparent) 0 48%, transparent 100%);
+  opacity: .72;
   transform: translate3d(var(--hero-particle-x, 0px), var(--hero-particle-y, 0px), 0);
   transition: opacity 240ms ease;
   pointer-events: none;
+}
+
+.app.theme-cyber .dashboard-hero-particles {
+  --hero-p1: #22d3ee;
+  --hero-p2: #a78bfa;
+  --hero-p3: #38bdf8;
+}
+
+.app.theme-light .dashboard-hero-particles {
+  --hero-p1: #427b55;
+  --hero-p2: #2f855a;
+  --hero-p3: #3b82f6;
+  opacity: .56;
+}
+
+.app.theme-ocean .dashboard-hero-particles {
+  --hero-p1: #8bc9ed;
+  --hero-p2: #60a5fa;
+  --hero-p3: #38bdf8;
+}
+
+.dashboard-hero-particles b {
+  position: absolute;
+  bottom: -12px;
+  border-radius: 999px;
+  pointer-events: none;
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, var(--hero-p1) 45%, transparent 100%);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--hero-p1) 70%, transparent);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: dashboard-orb-rise var(--orb-dur, 11s) ease-in-out var(--orb-delay, 0s) infinite;
+}
+
+.dashboard-hero-particles b:nth-child(1) { left: 6%;  width: 6px;  height: 6px;  --orb-dur: 10s; --orb-delay: 0s;    --orb-drift: 18px; }
+.dashboard-hero-particles b:nth-child(2) { left: 16%; width: 9px;  height: 9px;  --orb-dur: 13s; --orb-delay: -3.2s; --orb-drift: -22px; background: radial-gradient(circle at 35% 35%, #fff 0%, var(--hero-p2) 48%, transparent 100%); box-shadow: 0 0 16px color-mix(in srgb, var(--hero-p2) 72%, transparent); }
+.dashboard-hero-particles b:nth-child(3) { left: 26%; width: 4px;  height: 4px;  --orb-dur: 8.5s; --orb-delay: -1.6s; --orb-drift: 14px; }
+.dashboard-hero-particles b:nth-child(4) { left: 37%; width: 7px;  height: 7px;  --orb-dur: 12s; --orb-delay: -5.4s; --orb-drift: -16px; background: radial-gradient(circle at 35% 35%, #fff 0%, var(--hero-p3) 48%, transparent 100%); box-shadow: 0 0 14px color-mix(in srgb, var(--hero-p3) 68%, transparent); }
+.dashboard-hero-particles b:nth-child(5) { left: 48%; width: 5px;  height: 5px;  --orb-dur: 9.5s; --orb-delay: -2.1s; --orb-drift: 20px; }
+.dashboard-hero-particles b:nth-child(6) { left: 58%; width: 10px; height: 10px; --orb-dur: 14s; --orb-delay: -6.8s; --orb-drift: -18px; background: radial-gradient(circle at 35% 35%, #fff 0%, var(--hero-p2) 45%, transparent 100%); box-shadow: 0 0 18px color-mix(in srgb, var(--hero-p2) 65%, transparent); }
+.dashboard-hero-particles b:nth-child(7) { left: 68%; width: 5px;  height: 5px;  --orb-dur: 10.5s; --orb-delay: -4.1s; --orb-drift: 16px; background: radial-gradient(circle at 35% 35%, #fff 0%, var(--hero-p3) 45%, transparent 100%); }
+.dashboard-hero-particles b:nth-child(8) { left: 78%; width: 8px;  height: 8px;  --orb-dur: 11.5s; --orb-delay: -0.9s; --orb-drift: -24px; }
+.dashboard-hero-particles b:nth-child(9) { left: 86%; width: 4px;  height: 4px;  --orb-dur: 9s;  --orb-delay: -5.9s; --orb-drift: 12px; background: radial-gradient(circle at 35% 35%, #fff 0%, var(--hero-p2) 45%, transparent 100%); }
+.dashboard-hero-particles b:nth-child(10) { left: 93%; width: 7px; height: 7px;  --orb-dur: 12.5s; --orb-delay: -2.8s; --orb-drift: -14px; background: radial-gradient(circle at 35% 35%, #fff 0%, var(--hero-p3) 48%, transparent 100%); box-shadow: 0 0 14px color-mix(in srgb, var(--hero-p3) 72%, transparent); }
+
+@keyframes dashboard-orb-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.55);
+  }
+  18% {
+    opacity: 0.9;
+    transform: translate3d(calc(var(--orb-drift, 16px) * 0.35), -28px, 0) scale(1);
+  }
+  58% {
+    opacity: 0.78;
+    transform: translate3d(var(--orb-drift, 16px), -95px, 0) scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--orb-drift, 16px) * -0.35), -170px, 0) scale(0.65);
+  }
 }
 
 .dashboard-hero-particles::before,
@@ -136,27 +202,27 @@
 }
 
 .dashboard-hero-particles::before {
-  opacity: .58;
+  opacity: .72;
   background-image:
-    radial-gradient(2px 2px at 8% 18%, rgba(137, 225, 255, .9) 0 42%, transparent 100%),
-    radial-gradient(1.5px 1.5px at 23% 79%, rgba(157, 177, 255, .76) 0 42%, transparent 100%),
-    radial-gradient(2px 2px at 37% 22%, rgba(99, 220, 211, .76) 0 42%, transparent 100%),
-    radial-gradient(1px 1px at 54% 66%, rgba(220, 230, 255, .78) 0 42%, transparent 100%),
-    radial-gradient(2px 2px at 67% 14%, rgba(117, 205, 255, .78) 0 42%, transparent 100%),
-    radial-gradient(1.5px 1.5px at 77% 83%, rgba(179, 157, 255, .76) 0 42%, transparent 100%),
-    radial-gradient(2px 2px at 93% 42%, rgba(101, 226, 205, .82) 0 42%, transparent 100%);
-  animation: dashboard-particle-drift-one 15s ease-in-out infinite alternate;
+    radial-gradient(2.5px 2.5px at 8% 18%, color-mix(in srgb, var(--hero-p1) 92%, #fff) 0 42%, transparent 100%),
+    radial-gradient(2px 2px at 23% 79%, color-mix(in srgb, var(--hero-p2) 86%, #fff) 0 42%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 37% 22%, color-mix(in srgb, var(--hero-p1) 84%, transparent) 0 42%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 54% 66%, color-mix(in srgb, var(--hero-p3) 90%, #fff) 0 42%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 67% 14%, color-mix(in srgb, var(--hero-p3) 86%, transparent) 0 42%, transparent 100%),
+    radial-gradient(2px 2px at 77% 83%, color-mix(in srgb, var(--hero-p2) 86%, transparent) 0 42%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 93% 42%, color-mix(in srgb, var(--hero-p1) 88%, transparent) 0 42%, transparent 100%);
+  animation: dashboard-particle-drift-one 13s ease-in-out infinite alternate;
 }
 
 .dashboard-hero-particles::after {
-  opacity: .42;
+  opacity: .56;
   background-image:
-    radial-gradient(1px 1px at 12% 69%, rgba(205, 228, 255, .82) 0 45%, transparent 100%),
-    radial-gradient(2px 2px at 31% 42%, rgba(94, 215, 232, .72) 0 45%, transparent 100%),
-    radial-gradient(1.5px 1.5px at 46% 12%, rgba(169, 154, 255, .8) 0 45%, transparent 100%),
-    radial-gradient(1px 1px at 63% 88%, rgba(152, 242, 224, .84) 0 45%, transparent 100%),
-    radial-gradient(2px 2px at 84% 28%, rgba(174, 214, 255, .74) 0 45%, transparent 100%);
-  animation: dashboard-particle-drift-two 19s ease-in-out -4s infinite alternate;
+    radial-gradient(1.5px 1.5px at 12% 69%, color-mix(in srgb, var(--hero-p3) 90%, #fff) 0 45%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 31% 42%, color-mix(in srgb, var(--hero-p1) 80%, transparent) 0 45%, transparent 100%),
+    radial-gradient(2px 2px at 46% 12%, color-mix(in srgb, var(--hero-p2) 88%, transparent) 0 45%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 63% 88%, color-mix(in srgb, var(--hero-p1) 90%, #fff) 0 45%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 84% 28%, color-mix(in srgb, var(--hero-p3) 84%, transparent) 0 45%, transparent 100%);
+  animation: dashboard-particle-drift-two 17s ease-in-out -4s infinite alternate;
 }
 
 @keyframes dashboard-particle-drift-one {
@@ -243,7 +309,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dashboard-shooting-stars {
+  .dashboard-shooting-stars,
+  .dashboard-hero-particles b {
     display: none;
   }
 

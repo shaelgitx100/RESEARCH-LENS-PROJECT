@@ -1,0 +1,161 @@
+/*
+ * From Uiverse.io by andrew-demchenk0 - https://uiverse.io/andrew-demchenk0/hungry-impala-38
+ * MIT License, Copyright (c) andrew-demchenk0, andrew-demchenk0 (A), andrew-demchenk0 (A)
+ */
+
+.topbar-theme-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-inline: auto;
+  padding-inline: 12px;
+  flex-shrink: 0;
+}
+
+.rl-theme-toggle {
+  --rl-toggle-bg: #111;
+  --rl-toggle-fg: #fefefe;
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  background-color: var(--rl-toggle-bg);
+  border-radius: 100%;
+  border: 2px solid var(--rl-toggle-fg);
+  box-shadow: 4px 4px var(--rl-toggle-fg);
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.app.theme-light .rl-theme-toggle {
+  --rl-toggle-bg: #fefefe;
+  --rl-toggle-fg: #19251d;
+}
+
+.rl-theme-toggle-input {
+  cursor: pointer;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  z-index: 10;
+  opacity: 0;
+}
+
+.rl-theme-toggle-icon {
+  position: absolute;
+  top: calc(50% - 11px);
+  left: calc(50% - 11px);
+  width: 22px;
+  height: 22px;
+  transform-origin: center center;
+  pointer-events: none;
+}
+
+.rl-theme-toggle-icon.rl-theme-toggle-moon {
+  fill: var(--rl-toggle-fg);
+  animation: rl-moon-float 4.2s ease-in-out infinite;
+}
+
+.rl-theme-toggle-icon.rl-theme-toggle-sun {
+  stroke: var(--rl-toggle-fg);
+  display: none;
+}
+
+.rl-theme-toggle-input:checked ~ .rl-theme-toggle-icon.rl-theme-toggle-sun {
+  display: block;
+  animation:
+    rl-toggle-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both,
+    rl-sun-spin 12s linear 0.15s infinite;
+}
+
+.rl-theme-toggle-input:checked ~ .rl-theme-toggle-icon.rl-theme-toggle-moon {
+  display: none;
+  animation: none;
+}
+
+@keyframes rl-moon-float {
+  0%, 100% {
+    transform: rotate(-8deg) translateY(0);
+    filter: drop-shadow(0 0 2px rgba(165, 243, 252, 0.28));
+  }
+  50% {
+    transform: rotate(10deg) translateY(-1.5px);
+    filter: drop-shadow(0 0 7px rgba(103, 232, 249, 0.72));
+  }
+}
+
+@keyframes rl-sun-spin {
+  0% {
+    transform: rotate(0deg) scale(1);
+    filter: drop-shadow(0 0 2px rgba(245, 158, 11, 0.35));
+  }
+  50% {
+    transform: rotate(180deg) scale(1.06);
+    filter: drop-shadow(0 0 7px rgba(245, 158, 11, 0.7));
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+    filter: drop-shadow(0 0 2px rgba(245, 158, 11, 0.35));
+  }
+}
+
+@keyframes rl-toggle-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) rotate(-40deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.rl-theme-toggle:active {
+  box-shadow: 0px 0px var(--rl-toggle-fg);
+  transform: translate(3px, 3px);
+}
+
+.rl-theme-toggle:has(.rl-theme-toggle-input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+@media (max-width: 900px) {
+  .topbar-theme-slot {
+    margin-right: 10px;
+  }
+}
+
+@media (max-width: 600px) {
+  .topbar-theme-slot {
+    margin-right: 6px;
+  }
+
+  .rl-theme-toggle {
+    width: 34px;
+    height: 34px;
+    box-shadow: 3px 3px var(--rl-toggle-fg);
+  }
+
+  .rl-theme-toggle-icon {
+    top: calc(50% - 9px);
+    left: calc(50% - 9px);
+    width: 18px;
+    height: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rl-theme-toggle,
+  .rl-theme-toggle-icon,
+  .rl-theme-toggle-icon.rl-theme-toggle-moon,
+  .rl-theme-toggle-input:checked ~ .rl-theme-toggle-icon.rl-theme-toggle-sun {
+    animation: none;
+    transition: none;
+  }
+}

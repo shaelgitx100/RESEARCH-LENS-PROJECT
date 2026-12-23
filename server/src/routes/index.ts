@@ -2400,6 +2400,16 @@ const items = await Paper.find({
   }));
   return res.json({ items: compactItems });
 }));
+router.get('/papers/count', requireDatabase, authenticate, wrap(async (req, res) => {
+  const count = await Paper.countDocuments({
+    ownerId: req.userId,
+    workspaceId: req.workspaceId,
+    uploadStatus: { $nin: ['pending_upload', 'uploading', 'failed'] },
+  });
+
+  return res.json({ count });
+}));
+
 router.delete('/papers/:id', requireDatabase, authenticate, wrap(async (req, res) => {
   const paper = await Paper.findOneAndDelete({ _id: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId });
   if (!paper) return res.status(404).json({ error: 'Paper not found.' });
@@ -2422,7 +2432,11 @@ router.delete('/papers/:id', requireDatabase, authenticate, wrap(async (req, res
     ),
   ]);
   return res.json({ ok: true });
+ 
 }));
+
+
+
 
 router.get('/papers/download-pdf', authenticate, wrap(async (req, res) => {
   const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
