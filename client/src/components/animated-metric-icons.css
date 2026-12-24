@@ -14,12 +14,16 @@
 /* ── Card 1: Library (Sequential Line Reveal + Gentle Glow) ── */
 .metric-icon-library {
   --card-delay: 120ms;
+  transform-origin: 50% 58%;
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 260ms ease;
   animation: metricCyanAmbient 3.6s ease-in-out calc(var(--card-delay) + 900ms) infinite;
 }
 
 .metric-icon-library .lib-line {
+  transform-box: fill-box;
+  transform-origin: center bottom;
   stroke-dasharray: 1;
-  stroke-dashoffset: 1;
+  stroke-dashoffset: 0;
   animation: metricLibDraw 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -28,27 +32,54 @@
 .metric-icon-library .lib-line-3 { animation-delay: calc(var(--card-delay) + 240ms); }
 .metric-icon-library .lib-line-4 { animation-delay: calc(var(--card-delay) + 360ms); }
 
-.metric:hover .metric-icon-library .lib-line {
-  animation: metricLibDrawHover 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.metric:hover .metric-icon-library,
+.metric:focus-within .metric-icon-library {
+  animation: none;
+  transform: translateY(-2px) rotate(-6deg) scale(1.13);
+  filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.56));
 }
-.metric:hover .metric-icon-library .lib-line-1 { animation-delay: 0ms; }
-.metric:hover .metric-icon-library .lib-line-2 { animation-delay: 90ms; }
-.metric:hover .metric-icon-library .lib-line-3 { animation-delay: 180ms; }
-.metric:hover .metric-icon-library .lib-line-4 { animation-delay: 270ms; }
+
+.metric-icon-library:hover {
+  animation: metricLibIconHover 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes metricLibIconHover {
+  0% { transform: translateY(0) rotate(0) scale(1); filter: drop-shadow(0 0 0 rgba(34, 211, 238, 0)); }
+  42% { transform: translateY(-3px) rotate(-8deg) scale(1.2); filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.72)); }
+  72% { transform: translateY(1px) rotate(3deg) scale(1.08); filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.48)); }
+  100% { transform: translateY(-2px) rotate(-5deg) scale(1.14); filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.56)); }
+}
+
+.metric:hover .metric-icon-library .lib-line,
+.metric:focus-within .metric-icon-library .lib-line {
+  stroke-dashoffset: 0;
+  animation: metricLibTactileWave 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.metric:hover .metric-icon-library .lib-line-1,
+.metric:focus-within .metric-icon-library .lib-line-1 { animation-delay: 0ms; }
+.metric:hover .metric-icon-library .lib-line-2,
+.metric:focus-within .metric-icon-library .lib-line-2 { animation-delay: 75ms; }
+.metric:hover .metric-icon-library .lib-line-3,
+.metric:focus-within .metric-icon-library .lib-line-3 { animation-delay: 150ms; }
+.metric:hover .metric-icon-library .lib-line-4,
+.metric:focus-within .metric-icon-library .lib-line-4 { animation-delay: 225ms; }
 
 @keyframes metricLibDraw {
   0% { stroke-dashoffset: 1; opacity: 0.2; }
   100% { stroke-dashoffset: 0; opacity: 1; }
 }
 
-@keyframes metricLibDrawHover {
-  0% { stroke-dashoffset: 1; opacity: 0.3; }
-  100% { stroke-dashoffset: 0; opacity: 1; }
+@keyframes metricLibTactileWave {
+  0% { stroke-dashoffset: 0; opacity: 0.6; transform: translateY(1.5px) scaleY(0.84); }
+  55% { stroke-dashoffset: 0; opacity: 1; transform: translateY(-2px) scaleY(1.1); }
+  100% { stroke-dashoffset: 0; opacity: 1; transform: translateY(0) scaleY(1); }
 }
 
 /* ── Card 2: Folder (Opening + Sequential Content Reveal) ── */
 .metric-icon-folder {
   --card-delay: 280ms;
+  transform-origin: 50% 58%;
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 260ms ease;
   animation: metricCyanAmbient 3.6s ease-in-out calc(var(--card-delay) + 1100ms) infinite;
 }
 
@@ -56,13 +87,15 @@
   transform-box: fill-box;
   transform-origin: center bottom;
   stroke-dasharray: 1;
-  stroke-dashoffset: 1;
+  stroke-dashoffset: 0;
   animation: metricFolderOpen 820ms cubic-bezier(0.22, 1, 0.36, 1) var(--card-delay) both;
 }
 
 .metric-icon-folder .folder-bar {
+  transform-box: fill-box;
+  transform-origin: center bottom;
   stroke-dasharray: 1;
-  stroke-dashoffset: 1;
+  stroke-dashoffset: 0;
   animation: metricFolderBar 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -70,75 +103,80 @@
 .metric-icon-folder .folder-bar-2 { animation-delay: calc(var(--card-delay) + 540ms); }
 .metric-icon-folder .folder-bar-3 { animation-delay: calc(var(--card-delay) + 660ms); }
 
-.metric:hover .metric-icon-folder .folder-body {
-  animation: metricFolderOpenHover 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.metric:hover .metric-icon-folder .folder-bar {
-  animation: metricFolderBarHover 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.metric:hover .metric-icon-folder .folder-bar-1 { animation-delay: 160ms; }
-.metric:hover .metric-icon-folder .folder-bar-2 { animation-delay: 260ms; }
-.metric:hover .metric-icon-folder .folder-bar-3 { animation-delay: 360ms; }
-
-/* Make the Research projects dashboard card read as interactive at a glance.
-   The SVG tilt and independently staggered contents remain visible even after
-   the initial stroke-draw animation has completed. */
+/* Smooth, unmistakable hover/focus animation on the Research projects card */
 .metric:hover .metric-icon-folder,
 .metric:focus-within .metric-icon-folder {
+  animation: none;
   transform: translateY(-2px) rotate(-7deg) scale(1.13);
-  filter: drop-shadow(0 0 7px rgba(34, 211, 238, 0.48));
-  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 240ms ease;
+  filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.56));
 }
 
-.metric .metric-icon-folder {
-  transform-origin: 50% 58%;
-  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 260ms ease;
-}
-
-.metric-icon-folder .folder-body,
-.metric-icon-folder .folder-bar {
-  transform-box: fill-box;
-  transform-origin: center center;
-}
-
-/* Trigger directly from the icon too, so hovering the glyph is sufficient. */
+/* Trigger extra bounce directly when hovering the icon glyph itself. */
 .metric-icon-folder:hover {
   animation: metricFolderIconHover 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 @keyframes metricFolderIconHover {
   0% { transform: translateY(0) rotate(0) scale(1); filter: drop-shadow(0 0 0 rgba(34, 211, 238, 0)); }
-  42% { transform: translateY(-3px) rotate(-9deg) scale(1.2); filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.7)); }
+  42% { transform: translateY(-3px) rotate(-9deg) scale(1.2); filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.72)); }
   72% { transform: translateY(1px) rotate(4deg) scale(1.08); filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.48)); }
-  100% { transform: translateY(-2px) rotate(-5deg) scale(1.14); filter: drop-shadow(0 0 7px rgba(34, 211, 238, 0.5)); }
+  100% { transform: translateY(-2px) rotate(-5deg) scale(1.14); filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.56)); }
 }
 
 .metric:hover .metric-icon-folder .folder-body,
 .metric:focus-within .metric-icon-folder .folder-body {
-  animation: metricFolderTactileOpen 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  stroke-dashoffset: 0;
+  animation: metricFolderTactileOpen 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 .metric:hover .metric-icon-folder .folder-bar,
 .metric:focus-within .metric-icon-folder .folder-bar {
+  stroke-dashoffset: 0;
   animation: metricFolderTactileContent 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .metric:hover .metric-icon-folder .folder-bar-1,
-.metric:focus-within .metric-icon-folder .folder-bar-1 { animation-delay: 60ms; }
+.metric:focus-within .metric-icon-folder .folder-bar-1 { animation-delay: 50ms; }
 .metric:hover .metric-icon-folder .folder-bar-2,
 .metric:focus-within .metric-icon-folder .folder-bar-2 { animation-delay: 115ms; }
 .metric:hover .metric-icon-folder .folder-bar-3,
-.metric:focus-within .metric-icon-folder .folder-bar-3 { animation-delay: 170ms; }
+.metric:focus-within .metric-icon-folder .folder-bar-3 { animation-delay: 180ms; }
 
 @keyframes metricFolderTactileOpen {
-  0% { transform: translateY(1px) scaleY(0.94) scaleX(0.98); }
-  58% { transform: translateY(-1.5px) scaleY(1.08) scaleX(1.02); filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.68)); }
-  100% { transform: translateY(0) scale(1); filter: drop-shadow(0 0 2px rgba(34, 211, 238, 0.24)); }
+  0% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transform: translateY(1px) scaleY(0.92) scaleX(0.97);
+  }
+  58% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transform: translateY(-1.5px) scaleY(1.08) scaleX(1.03);
+    filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.68));
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: drop-shadow(0 0 2px rgba(34, 211, 238, 0.24));
+  }
 }
 
 @keyframes metricFolderTactileContent {
-  0% { opacity: 0.45; transform: translateY(2px) scaleY(0.72); }
-  72% { opacity: 1; transform: translateY(-1px) scaleY(1.12); }
-  100% { opacity: 1; transform: translateY(0) scaleY(1); }
+  0% {
+    stroke-dashoffset: 0;
+    opacity: 0.35;
+    transform: translateY(2px) scaleY(0.65);
+  }
+  72% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transform: translateY(-1px) scaleY(1.12);
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
 }
 
 @keyframes metricFolderOpen {
@@ -161,30 +199,23 @@
   }
 }
 
-@keyframes metricFolderOpenHover {
-  0% { transform: scaleY(0.9) scaleX(0.96); }
-  55% { transform: scaleY(1.08) scaleX(1.03); filter: drop-shadow(0 0 9px rgba(34, 211, 238, 0.72)); }
-  100% { transform: scaleY(1) scaleX(1); filter: drop-shadow(0 0 2px rgba(34, 211, 238, 0.2)); }
-}
-
 @keyframes metricFolderBar {
   0% { stroke-dashoffset: 1; opacity: 0; }
-  100% { stroke-dashoffset: 0; opacity: 1; }
-}
-
-@keyframes metricFolderBarHover {
-  0% { stroke-dashoffset: 1; opacity: 0.1; }
   100% { stroke-dashoffset: 0; opacity: 1; }
 }
 
 /* ── Card 3: Lightbulb (Illumination + Sequential Base Reveal) ── */
 .metric-icon-bulb {
   --card-delay: 440ms;
+  transform-origin: 50% 58%;
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 260ms ease;
 }
 
 .metric-icon-bulb .bulb-outline {
+  transform-box: fill-box;
+  transform-origin: center bottom;
   stroke-dasharray: 1;
-  stroke-dashoffset: 1;
+  stroke-dashoffset: 0;
   animation: metricBulbDraw 820ms cubic-bezier(0.22, 1, 0.36, 1) var(--card-delay) both;
 }
 
@@ -196,32 +227,70 @@
 }
 
 .metric-icon-bulb .bulb-base-1 {
+  transform-box: fill-box;
+  transform-origin: center center;
   stroke-dasharray: 1;
-  stroke-dashoffset: 1;
+  stroke-dashoffset: 0;
   animation: metricBulbBase 400ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-delay) + 520ms) both;
 }
 
 .metric-icon-bulb .bulb-base-2 {
+  transform-box: fill-box;
+  transform-origin: center center;
   stroke-dasharray: 1;
-  stroke-dashoffset: 1;
+  stroke-dashoffset: 0;
   animation: metricBulbBase 400ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-delay) + 660ms) both;
 }
 
-.metric:hover .metric-icon-bulb .bulb-glow-core {
+.metric:hover .metric-icon-bulb,
+.metric:focus-within .metric-icon-bulb {
+  transform: translateY(-2px) rotate(-6deg) scale(1.13);
+  filter: drop-shadow(0 0 9px rgba(34, 211, 238, 0.62));
+}
+
+.metric-icon-bulb:hover {
+  animation: metricBulbIconHover 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes metricBulbIconHover {
+  0% { transform: translateY(0) rotate(0) scale(1); filter: drop-shadow(0 0 0 rgba(34, 211, 238, 0)); }
+  42% { transform: translateY(-3px) rotate(-9deg) scale(1.2); filter: drop-shadow(0 0 12px rgba(34, 211, 238, 0.82)); }
+  72% { transform: translateY(1px) rotate(4deg) scale(1.08); filter: drop-shadow(0 0 7px rgba(34, 211, 238, 0.55)); }
+  100% { transform: translateY(-2px) rotate(-5deg) scale(1.14); filter: drop-shadow(0 0 9px rgba(34, 211, 238, 0.62)); }
+}
+
+.metric:hover .metric-icon-bulb .bulb-outline,
+.metric:focus-within .metric-icon-bulb .bulb-outline {
+  stroke-dashoffset: 0;
+  animation: metricBulbTactileOutline 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.metric:hover .metric-icon-bulb .bulb-glow-core,
+.metric:focus-within .metric-icon-bulb .bulb-glow-core {
   animation: metricBulbCoreHover 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.metric:hover .metric-icon-bulb .bulb-base-1 {
-  animation: metricBulbBaseHover 360ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+.metric:hover .metric-icon-bulb .bulb-base-1,
+.metric:focus-within .metric-icon-bulb .bulb-base-1 {
+  stroke-dashoffset: 0;
+  animation: metricBulbBaseHover 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms both;
 }
 
-.metric:hover .metric-icon-bulb .bulb-base-2 {
-  animation: metricBulbBaseHover 360ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both;
+.metric:hover .metric-icon-bulb .bulb-base-2,
+.metric:focus-within .metric-icon-bulb .bulb-base-2 {
+  stroke-dashoffset: 0;
+  animation: metricBulbBaseHover 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 170ms both;
 }
 
 @keyframes metricBulbDraw {
   0% { stroke-dashoffset: 1; opacity: 0.25; }
   100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes metricBulbTactileOutline {
+  0% { stroke-dashoffset: 0; opacity: 1; transform: translateY(1px) scale(0.94); }
+  58% { stroke-dashoffset: 0; opacity: 1; transform: translateY(-1.5px) scale(1.08); }
+  100% { stroke-dashoffset: 0; opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes metricBulbCore {
@@ -230,9 +299,9 @@
 }
 
 @keyframes metricBulbCoreHover {
-  0% { opacity: 0.2; transform: scale(0.8); }
-  50% { opacity: 1; transform: scale(1.3); }
-  100% { opacity: 0.45; transform: scale(1.05); }
+  0% { opacity: 0.25; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.38); }
+  100% { opacity: 0.55; transform: scale(1.1); }
 }
 
 @keyframes metricBulbBase {
@@ -241,24 +310,29 @@
 }
 
 @keyframes metricBulbBaseHover {
-  0% { stroke-dashoffset: 1; opacity: 0.15; }
-  100% { stroke-dashoffset: 0; opacity: 1; }
+  0% { stroke-dashoffset: 0; opacity: 0.4; transform: translateY(1.5px) scaleX(0.75); }
+  65% { stroke-dashoffset: 0; opacity: 1; transform: translateY(-0.5px) scaleX(1.12); }
+  100% { stroke-dashoffset: 0; opacity: 1; transform: translateY(0) scaleX(1); }
 }
 
 /* ── Card 4: Question Circle (Reveal + Circular Pulse) ── */
 .metric-icon-question {
   --card-delay: 600ms;
+  transform-origin: 50% 58%;
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 260ms ease;
 }
 
 .metric-icon-question .q-circle {
+  transform-box: fill-box;
+  transform-origin: center center;
   stroke-dasharray: 1;
-  stroke-dashoffset: 1;
+  stroke-dashoffset: 0;
   animation: metricQCircleDraw 760ms cubic-bezier(0.22, 1, 0.36, 1) var(--card-delay) both;
 }
 
 .metric-icon-question .q-mark {
   stroke-dasharray: 1;
-  stroke-dashoffset: 1;
+  stroke-dashoffset: 0;
   transform-box: fill-box;
   transform-origin: center center;
   animation: metricQMarkReveal 560ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-delay) + 320ms) both;
@@ -277,11 +351,42 @@
   animation: metricQPulse 2.8s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-delay) + 420ms) infinite;
 }
 
-.metric:hover .metric-icon-question .q-mark {
-  animation: metricQMarkHover 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.metric:hover .metric-icon-question,
+.metric:focus-within .metric-icon-question {
+  transform: translateY(-2px) rotate(-6deg) scale(1.13);
+  filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.56));
 }
 
-.metric:hover .metric-icon-question .q-pulse-ring {
+.metric-icon-question:hover {
+  animation: metricQIconHover 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes metricQIconHover {
+  0% { transform: translateY(0) rotate(0) scale(1); filter: drop-shadow(0 0 0 rgba(34, 211, 238, 0)); }
+  42% { transform: translateY(-3px) rotate(-9deg) scale(1.2); filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.72)); }
+  72% { transform: translateY(1px) rotate(4deg) scale(1.08); filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.48)); }
+  100% { transform: translateY(-2px) rotate(-5deg) scale(1.14); filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.56)); }
+}
+
+.metric:hover .metric-icon-question .q-circle,
+.metric:focus-within .metric-icon-question .q-circle {
+  stroke-dashoffset: 0;
+  animation: metricQCircleHover 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.metric:hover .metric-icon-question .q-mark,
+.metric:focus-within .metric-icon-question .q-mark {
+  stroke-dashoffset: 0;
+  animation: metricQMarkHover 460ms cubic-bezier(0.2, 0.8, 0.2, 1) 60ms both;
+}
+
+.metric:hover .metric-icon-question .q-dot,
+.metric:focus-within .metric-icon-question .q-dot {
+  animation: metricQDotHover 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 180ms both;
+}
+
+.metric:hover .metric-icon-question .q-pulse-ring,
+.metric:focus-within .metric-icon-question .q-pulse-ring {
   animation: metricQPulseHover 950ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -290,18 +395,31 @@
   100% { stroke-dashoffset: 0; opacity: 1; }
 }
 
+@keyframes metricQCircleHover {
+  0% { stroke-dashoffset: 0; opacity: 1; transform: scale(0.92); }
+  60% { stroke-dashoffset: 0; opacity: 1; transform: scale(1.08); }
+  100% { stroke-dashoffset: 0; opacity: 1; transform: scale(1); }
+}
+
 @keyframes metricQMarkReveal {
   0% { stroke-dashoffset: 1; opacity: 0; transform: scale(0.72); }
   100% { stroke-dashoffset: 0; opacity: 1; transform: scale(1); }
 }
 
 @keyframes metricQMarkHover {
-  0% { stroke-dashoffset: 1; opacity: 0.25; transform: scale(0.8); }
-  100% { stroke-dashoffset: 0; opacity: 1; transform: scale(1); }
+  0% { stroke-dashoffset: 0; opacity: 0.45; transform: translateY(1px) scale(0.8); }
+  65% { stroke-dashoffset: 0; opacity: 1; transform: translateY(-1px) scale(1.12); }
+  100% { stroke-dashoffset: 0; opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes metricQDotReveal {
   0% { opacity: 0; transform: scale(0.2); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes metricQDotHover {
+  0% { opacity: 0.35; transform: scale(0.45); }
+  65% { opacity: 1; transform: scale(1.45); }
   100% { opacity: 1; transform: scale(1); }
 }
 
