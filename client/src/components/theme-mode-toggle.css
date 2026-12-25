@@ -7,9 +7,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  margin-inline: auto;
-  padding-inline: 10px;
+  gap: 14px;
+  margin-inline: 0;
+  padding-inline: 8px;
   flex-shrink: 0;
 }
 
@@ -31,10 +31,42 @@
   transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.2s ease, border-color 0.2s ease;
 }
 
-/* Match navbar proportions consistently on Vercel (network-interface) */
+/* Match navbar proportions and prevent breadcrumb collisions on Vercel (network-interface) */
 .app.network-interface .topbar-theme-slot {
+  gap: 14px;
+  padding-inline: 8px;
+}
+
+.app .topbar .breadcrumbs {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.app .topbar .breadcrumbs strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app .topbar .top-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
   gap: 10px;
-  padding-inline: 10px;
+}
+
+@media (max-width: 1180px) {
+  .app .topbar .breadcrumbs .breadcrumb-workspace,
+  .app .topbar .breadcrumbs > svg {
+    display: none;
+  }
 }
 
 .app.network-interface .rl-theme-toggle {
@@ -140,10 +172,11 @@
 }
 
 @media (max-width: 900px) {
-  .topbar-theme-slot {
-    gap: 8px;
-    padding-inline: 6px;
-    margin-right: 6px;
+  .topbar-theme-slot,
+  .app.network-interface .topbar-theme-slot {
+    gap: 10px;
+    padding-inline: 4px;
+    margin-right: 4px;
   }
 
   .rl-theme-toggle,
@@ -162,9 +195,10 @@
 }
 
 @media (max-width: 600px) {
-  .topbar-theme-slot {
-    gap: 6px;
-    padding-inline: 4px;
+  .topbar-theme-slot,
+  .app.network-interface .topbar-theme-slot {
+    gap: 10px;
+    padding-inline: 6px;
     margin-right: 4px;
   }
 

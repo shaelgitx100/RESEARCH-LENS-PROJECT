@@ -13,10 +13,50 @@ interface ChangelogEntry {
   description: string;
 }
 
-const LATEST_VERSION = '2026-12-24';
+const LATEST_VERSION = '2026-12-26';
 const STORAGE_KEY = 'researchlens-whats-new-seen';
 
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    id: 'seasonal-navbar-engine',
+    category: 'feature',
+    date: 'Dec 26, 2026',
+    title: 'Navbar Seasonal Effect Engine (5 Animated Seasons)',
+    description:
+      'Added live Canvas & SVG seasonal animations along the navbar for Winter, Spring, Summer (with dark-mode fireflies), Rainy, and Autumn — complete with bottom accumulation, animated miniature builds, clearing effects, auto-detection, manual switcher, and On/Off toggle.',
+  },
+  {
+    id: 'ambient-sound-mixer',
+    category: 'feature',
+    date: 'Dec 26, 2026',
+    title: 'Multi-Layer Natural Ambient Sound Mixer',
+    description:
+      'Built a zero-dependency Web Audio mixer with individual toggle switches so you can layer Wild Forest (bird chirping, owls & wildlife), Thunderstorm (rain & rolling thunder), Rain, Ocean Waves, Campfire, Night Crickets, Soft Wind, and Spring Breeze with a master volume slider.',
+  },
+  {
+    id: 'notification-panel-redesign',
+    category: 'ui',
+    date: 'Dec 26, 2026',
+    title: 'Frosted Notification Panel, Paper Clusters & Bell Swing',
+    description:
+      'Redesigned the notification panel with sleek frosted glass, visible gaps between individual paper tiles, platform & date pills grouped by source cluster, mobile responsiveness, and a damped 400ms top-pivoted pendulum bell swing on hover or new alerts.',
+  },
+  {
+    id: 'visual-extraction-vercel-fix',
+    category: 'fix',
+    date: 'Dec 25, 2026',
+    title: 'Fixed Blank Diagrams, Charts & Figures on Vercel',
+    description:
+      'Added range-enabled PDF streaming (2 MB chunks under Vercel’s 4.5 MB limit) and an automatic browser-side pdfjs-dist renderer + bounding-box cropper so extracted visuals, charts, and diagrams display reliably on both local and Vercel.',
+  },
+  {
+    id: 'whats-new-portal-theme-size',
+    category: 'fix',
+    date: 'Dec 24, 2026',
+    title: 'Frosted What’s New Modal, Tab Alignment & Theme Toggle',
+    description:
+      'Portaled the What’s New dialog outside the topbar to eliminate clipping, added frosted Gaussian blur styling, fixed filter tab alignment, and tuned the navbar theme toggle size and button spacing for local and Vercel.',
+  },
   {
     id: 'animated-metric-icons',
     category: 'ui',
