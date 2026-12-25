@@ -325,7 +325,7 @@ INSTRUCTIONS:
 2. Ignore decorative logos, headers, footers, and tiny icons. Preserve exact 1-based original PDF page numbers, figure/table numbering, and captions when readable. Deduplicate repeated references to the same visual; preserve distinct panels as one multi-panel figure when appropriate.
 3. For each visual:
    - Use a matching manifest imageRef if available; otherwise set imageRef to page-<sourcePage> for the visual in the attached PDF.
-   - Provide \`boundingBox\` (\`ymin\`, \`xmin\`, \`ymax\`, \`xmax\` normalized 0..1000 on \`sourcePage\`) tightly framing the original chart, graph, diagram, or figure (including axis labels and legend, excluding surrounding body paragraphs) so the original visual can be cropped cleanly.
+   - Provide \`boundingBox\` (\`ymin\`, \`xmin\`, \`ymax\`, \`xmax\` normalized 0..1000 on \`sourcePage\`) tightly framing EVERY original chart, graph, diagram, or figure (including axis labels and legend, excluding surrounding body paragraphs). This boundingBox is essential so the original visual can be cropped cleanly from the source PDF page.
    - Include evidenceSource (native_pdf_visual, page_render, embedded_image, caption, surrounding_text), category/type, caption, title, and page.
    - Provide a complete structured interpretation covering what it represents, variables/metrics, trends/patterns, comparisons/relationships, significant observations, research implications, associated methodology, confidence, and limitations.
    - Connect it to the most relevant analysis section (\`relatedSection\`).
@@ -382,7 +382,7 @@ export async function analyzeVisualElements(
     const contents: Array<Record<string, unknown>> = [
       { text: promptText },
     ];
-    if (pdfBuffer.length <= 4 * 1024 * 1024 || assetList.length === 0) {
+    if (pdfBuffer.length <= 12 * 1024 * 1024 || assetList.length === 0) {
       contents.push({ inlineData: { mimeType: 'application/pdf', data: pdfBuffer.toString('base64') } });
     }
     for (const asset of assetList) {
@@ -391,7 +391,7 @@ export async function analyzeVisualElements(
     }
 
     await reportStage?.('interpreting_with_gemini');
-    const timeoutMs = process.env.VERCEL ? 35_000 : 60_000;
+    const timeoutMs = process.env.VERCEL ? 42_000 : 60_000;
     const { result: response, model } = await generateWithGeminiFallback(
       (selectedModel) =>
         getGeminiClient().models.generateContent({
@@ -409,7 +409,7 @@ export async function analyzeVisualElements(
       {
         retryAttempts: process.env.VERCEL ? 2 : 3,
         baseDelayMs: 250,
-        maxBudgetMs: process.env.VERCEL ? 38_000 : 90_000,
+        maxBudgetMs: process.env.VERCEL ? 46_000 : 90_000,
       },
     );
 

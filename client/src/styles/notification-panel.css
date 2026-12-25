@@ -1,0 +1,215 @@
+/* =====================================================================
+   ResearchLens Notification Panel — Sleek Frosted Glass & Spaced Tiles
+   ===================================================================== */
+
+.app .topbar .notification-pop {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 18px;
+  left: auto;
+  z-index: 40;
+  width: min(396px, calc(100vw - 24px));
+  max-height: min(76dvh, 600px);
+  padding: 16px 16px 14px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  border-radius: 18px;
+  border: 1px solid rgba(148, 197, 255, 0.22);
+  background: rgba(12, 19, 29, 0.88);
+  backdrop-filter: blur(32px) saturate(190%);
+  -webkit-backdrop-filter: blur(32px) saturate(190%);
+  box-shadow:
+    0 28px 72px rgba(0, 0, 0, 0.56),
+    0 0 0 1px rgba(34, 211, 238, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--topbar-glow, #22d3ee) 38%, transparent) transparent;
+}
+
+.app.theme-light .topbar .notification-pop {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow:
+    0 22px 54px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.app .topbar .notification-pop .notif-clusters {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.app .topbar .notification-pop .notif-cluster {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  backdrop-filter: blur(16px) saturate(165%);
+  -webkit-backdrop-filter: blur(16px) saturate(165%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.app .topbar .notification-pop .notif-clusters .notif-cluster {
+  margin-top: 0;
+}
+
+.app.theme-light .topbar .notification-pop .notif-cluster {
+  border-color: rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.56);
+}
+
+.app .topbar .notification-pop .notif-cluster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.app .topbar .notification-pop .notif-cluster-title {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--topbar-glow, #22d3ee);
+}
+
+.app .topbar .notification-pop .notif-cluster-count {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Visible gaps between every individual paper tile */
+.app .topbar .notification-pop .notif-cluster-items,
+.app .topbar .notification-pop .release-notification-list,
+.app .topbar .notification-pop .workspace-notification-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.app .topbar .notification-pop .notif-card,
+.app .topbar .notification-pop .release-notification-item,
+.app .topbar .notification-pop .workspace-notification-item {
+  width: 100%;
+  padding: 12px 13px;
+  margin: 0;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: background 170ms ease, border-color 170ms ease, transform 170ms ease, box-shadow 170ms ease;
+}
+
+.app.theme-light .topbar .notification-pop .notif-card,
+.app.theme-light .topbar .notification-pop .release-notification-item,
+.app.theme-light .topbar .notification-pop .workspace-notification-item {
+  border-color: rgba(15, 23, 42, 0.1);
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+.app .topbar .notification-pop .notif-card:hover,
+.app .topbar .notification-pop .release-notification-item:hover,
+.app .topbar .notification-pop .workspace-notification-item:hover {
+  background: color-mix(in srgb, var(--topbar-glow, #22d3ee) 13%, rgba(255, 255, 255, 0.05));
+  border-color: color-mix(in srgb, var(--topbar-glow, #22d3ee) 40%, transparent);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transform: translateY(-1px);
+}
+
+.app .topbar .notification-pop .notif-card.unread,
+.app .topbar .notification-pop .release-notification-item.unread,
+.app .topbar .notification-pop .workspace-notification-item.unread {
+  background: color-mix(in srgb, var(--topbar-glow, #22d3ee) 10%, rgba(255, 255, 255, 0.04));
+  border-color: color-mix(in srgb, var(--topbar-glow, #22d3ee) 34%, transparent);
+}
+
+.app .topbar .notification-pop .notif-card-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.app .topbar .notification-pop .notif-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--topbar-glow, #22d3ee);
+  opacity: 0.35;
+}
+
+.app .topbar .notification-pop .notif-card.unread .notif-dot {
+  opacity: 1;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--topbar-glow, #22d3ee) 75%, transparent);
+}
+
+.app .topbar .notification-pop .notif-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.app .topbar .notification-pop .notif-platform-pill,
+.app .topbar .notification-pop .notif-date-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.app .topbar .notification-pop .notif-platform-pill {
+  color: var(--topbar-glow, #22d3ee);
+  background: color-mix(in srgb, var(--topbar-glow, #22d3ee) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--topbar-glow, #22d3ee) 32%, transparent);
+}
+
+.app .topbar .notification-pop .notif-date-pill {
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.app.theme-light .topbar .notification-pop .notif-date-pill {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+.app .topbar .notification-pop .release-notification-copy strong {
+  font-size: 11.5px;
+  line-height: 1.44;
+}
+
+@media (max-width: 600px) {
+  .app .topbar .notification-pop {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: min(74dvh, 520px);
+    padding: 14px;
+    border-radius: 14px;
+  }
+}

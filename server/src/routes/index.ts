@@ -2714,6 +2714,54 @@ router.get('/papers/:id/visual-analysis', requireDatabase, authenticate, wrap(as
   if (!latest) return res.status(404).json({ error: 'No analysis found for this paper yet.' });
   return res.json({ visualAnalysis: latest.visualAnalysis ?? latest.deepAnalysis?.visualAnalysis ?? null });
 }));
+router.get('/papers/:id/file', requireDatabase, authenticate, wrap(async (req, res) => {
+  if (!/^[a-f\d]{24}$/i.test(req.params.id)) return res.status(400).json({ error: 'Invalid paper identifier.' });
+  const paper = await Paper.findOne({ _id: req.params.id, ownerId: req.userId, workspaceId: req.workspaceId })
+    .select('+pdfData blobUrl blobPathname fileName mimeType uploadId ownerId')
+    .lean() as any;
+  if (!paper) return res.status(404).json({ error: 'Paper not found.' });
+  const buf = await fetchPdfBufferFromPaper(paper).catch(() => null);
+  if (!buf || !buf.length) return res.status(404).json({ error: 'Original PDF binary is not stored for this paper.' });
+
+  const total = buf.length;
+  const maxChunk = 2 * 1024 * 1024; // Stay well below Vercel's 4.5 MB response payload limit
+  const safeName = String(paper.fileName || 'paper.pdf').replace(/[^a-z0-9._-]+/gi, '_').slice(0, 120) || 'paper.pdf';
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+
+  const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range.trim() : '';
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader);
+  if (match) {
+    const start = match[1] ? Number.parseInt(match[1], 10) : 0;
+    const requestedEnd = match[2] ? Number.parseInt(match[2], 10) : Math.min(total - 1, start + maxChunk - 1);
+    if (!Number.isFinite(start) || !Number.isFinite(requestedEnd) || start < 0 || start >= total || requestedEnd < start) {
+      res.setHeader('Content-Range', `bytes */${total}`);
+      return res.status(416).end();
+    }
+    const end = Math.min(total - 1, requestedEnd, start + maxChunk - 1);
+    const slice = buf.subarray(start, end + 1);
+    res.status(206);
+    res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+    res.setHeader('Content-Length', String(slice.length));
+    return res.end(slice);
+  }
+
+  // If the full PDF exceeds Vercel's safe response size, advertise range support via a 206 first chunk for range-capable clients (pdf.js).
+  if (process.env.VERCEL && total > 3.8 * 1024 * 1024) {
+    const end = Math.min(total - 1, maxChunk - 1);
+    const slice = buf.subarray(0, end + 1);
+    res.status(206);
+    res.setHeader('Content-Range', `bytes 0-${end}/${total}`);
+    res.setHeader('Content-Length', String(slice.length));
+    return res.end(slice);
+  }
+
+  res.setHeader('Content-Length', String(total));
+  return res.end(buf);
+}));
 router.get('/papers/:id/pages/:page', requireDatabase, authenticate, wrap(async (req, res) => {
   if (!/^[a-f\d]{24}$/i.test(req.params.id)) return res.status(400).json({ error: 'Invalid paper identifier.' });
   const pageNumber = Number(req.params.page);
@@ -2726,7 +2774,16 @@ router.get('/papers/:id/pages/:page', requireDatabase, authenticate, wrap(async 
   if (!paper) return res.status(404).json({ error: 'Paper not found.' });
   const buf = await fetchPdfBufferFromPaper(paper).catch(() => null);
   if (!buf) return res.status(404).json({ error: 'Original PDF binary is not stored for this paper.' });
-  const dataUrl = await renderPdfPageImage(buf, pageNumber);
+  let dataUrl: string | null = null;
+  try {
+    dataUrl = await renderPdfPageImage(buf, pageNumber);
+  } catch (error) {
+    console.warn(`Server PDF page render unavailable for page ${pageNumber}; client renderer will handle it.`, error);
+    return res.status(503).json({
+      error: 'Server-side page rendering is unavailable in this environment.',
+      code: 'SERVER_RENDER_UNAVAILABLE',
+    });
+  }
   if (!dataUrl) return res.status(404).json({ error: 'Requested PDF page was not found.' });
   return res.json({ page: pageNumber, totalPages: paper.pageCount ?? null, dataUrl });
 }));

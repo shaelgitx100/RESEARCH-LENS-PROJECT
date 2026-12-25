@@ -155,7 +155,7 @@ export async function analyzeSavedPaperVisuals(
     timeoutId = setTimeout(() => { didTimeOut = true; resolve({
       ...visualFallback,
       limitations: [...visualFallback.limitations, 'The visual analysis exceeded the serverless request window and can be retried.'],
-    } as Awaited<ReturnType<typeof analyzeVisualElements>>); }, process.env.VERCEL ? 48_000 : 60_000);
+    } as Awaited<ReturnType<typeof analyzeVisualElements>>); }, process.env.VERCEL ? 50_000 : 65_000);
   });
   const visualResult = pdfBuffer
     ? await Promise.race([analyzeVisualElements(pdfBuffer, paper.title, sourceText, analysisContext, reportStage), timedOut])

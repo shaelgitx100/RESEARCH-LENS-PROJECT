@@ -1081,14 +1081,15 @@
 
 .release-notification-list {
   display: grid;
-  margin: 9px -5px;
+  gap: 12px;
+  margin: 10px 0;
 }
 
 .workspace-notification-section {
   display: grid;
-  gap: 5px;
-  margin: 9px -5px 12px;
-  padding-bottom: 10px;
+  gap: 10px;
+  margin: 10px 0 14px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
 

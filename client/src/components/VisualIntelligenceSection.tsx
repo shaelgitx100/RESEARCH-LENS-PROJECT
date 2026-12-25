@@ -34,6 +34,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { fetchOrRenderPdfPage } from '../utils/clientPdfRenderer';
 import './visual-intelligence.css';
 
 export interface VisualFigureData {
@@ -320,11 +321,15 @@ export default function VisualIntelligenceSection({
   const [notesDrafts, setNotesDrafts] = useState<Record<string, string>>({});
   const [retryingVisual, setRetryingVisual] = useState(false);
   const [croppedFigures, setCroppedFigures] = useState<Record<string, string>>({});
+  const [hydratingPages, setHydratingPages] = useState(false);
 
   useEffect(() => {
     let active = true;
     const figs = visualAnalysis?.figures || [];
-    if (!figs.length) return;
+    if (!figs.length) {
+      setHydratingPages(false);
+      return;
+    }
 
     const hydrateAndCrop = async () => {
       const pageCache = new Map<number, string>();
@@ -332,28 +337,23 @@ export default function VisualIntelligenceSection({
         if (f.pageImageDataUrl) pageCache.set(f.sourcePage, f.pageImageDataUrl);
       }
 
-      if (paperId && headers) {
-        const missingPages = [
-          ...new Set(
-            figs
-              .filter((f) => !f.imageDataUrl && !f.pageImageDataUrl && !pageCache.has(f.sourcePage))
-              .map((f) => f.sourcePage),
-          ),
-        ].slice(0, 6);
+      const missingPages =
+        paperId && headers
+          ? [
+              ...new Set(
+                figs
+                  .filter((f) => !f.imageDataUrl && !f.pageImageDataUrl && !pageCache.has(f.sourcePage))
+                  .map((f) => f.sourcePage),
+              ),
+            ].slice(0, 12)
+          : [];
 
+      if (missingPages.length > 0 && paperId && headers) {
+        setHydratingPages(true);
         await Promise.all(
           missingPages.map(async (pageNum) => {
-            try {
-              const res = await fetch(
-                `/api/papers/${encodeURIComponent(paperId)}/pages/${pageNum}`,
-                { headers },
-              );
-              if (!res.ok) return;
-              const payload = (await res.json()) as { dataUrl?: string };
-              if (payload.dataUrl) pageCache.set(pageNum, payload.dataUrl);
-            } catch {
-              // Ignore page fetch errors; user can still click View original PDF page.
-            }
+            const dataUrl = await fetchOrRenderPdfPage(paperId, pageNum, headers);
+            if (dataUrl) pageCache.set(pageNum, dataUrl);
           }),
         );
       }
@@ -383,6 +383,7 @@ export default function VisualIntelligenceSection({
       if (Object.keys(next).length) {
         setCroppedFigures((prev) => ({ ...prev, ...next }));
       }
+      setHydratingPages(false);
     };
 
     void hydrateAndCrop();
@@ -466,17 +467,15 @@ export default function VisualIntelligenceSection({
       });
       return;
     }
-    if (!paperId || !headers) return;
+    if (!paperId) return;
     setLoadingPage(fig.sourcePage);
     try {
-      const res = await fetch(`/api/papers/${encodeURIComponent(paperId)}/pages/${fig.sourcePage}`, { headers });
-      if (!res.ok) return;
-      const data = (await res.json()) as { dataUrl?: string };
-      if (data.dataUrl) {
+      const dataUrl = await fetchOrRenderPdfPage(paperId, fig.sourcePage, headers);
+      if (dataUrl) {
         setLightbox({
           title: `PDF Source Page ${fig.sourcePage}`,
           subtitle: `${fig.figureNumber} · ${fig.title}`,
-          src: data.dataUrl,
+          src: dataUrl,
           figureIndex,
           zoom: 1,
         });
@@ -489,7 +488,7 @@ export default function VisualIntelligenceSection({
   const showFigureAt = async (figureIndex: number) => {
     const figure = figures[figureIndex];
     if (!figure) return;
-    const src = figure.imageDataUrl || figure.pageImageDataUrl;
+    const src = croppedFigures[figure.figureId] || figure.imageDataUrl || figure.pageImageDataUrl;
     if (src) {
       setLightbox({ title: `${figure.figureNumber}: ${figure.title}`, subtitle: `Original PDF · Page ${figure.sourcePage}`, src, figureIndex, zoom: 1 });
       return;
@@ -583,7 +582,7 @@ export default function VisualIntelligenceSection({
         <div className="vi-empty">
           <FileImage size={18} />
           <span>{visualAnalysis.status === 'failed' ? 'Visual processing failed or reached its request limit. Existing text analysis remains available.' : 'No relevant visual elements were detected in the inspected PDF. Review the limitations before concluding none exist.'}</span>
-          {visualAnalysis.status === 'failed' && analysisId && paperId && headers && <button type="button" className="vi-btn" disabled={retryingVisual} onClick={() => void retryVisualAnalysis()}>{retryingVisual ? 'Retrying…' : 'Retry visual analysis'}</button>}
+          {analysisId && paperId && headers && <button type="button" className="vi-btn" disabled={retryingVisual} onClick={() => void retryVisualAnalysis()}>{retryingVisual ? 'Extracting…' : visualAnalysis.status === 'failed' ? 'Retry visual analysis' : 'Re-scan PDF visuals'}</button>}
         </div>
       ) : visualAnalysis.status !== 'processing' && (
         <>
@@ -657,14 +656,20 @@ export default function VisualIntelligenceSection({
                 return (
                   <article className="vi-card" key={fig.figureId}>
                     {displayImageUrl && (
-                      <div className="vi-card-media">
+                      <div className="vi-card-media" onClick={() => void showFigureAt(figures.findIndex((item) => item.figureId === fig.figureId))} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void showFigureAt(figures.findIndex((item) => item.figureId === fig.figureId)); } }}>
                         <span className="vi-media-badge">
                           {croppedFigures[fig.figureId] ? `EXTRACTED VISUAL · P.${fig.sourcePage}` : `ORIGINAL FIGURE · P.${fig.sourcePage}`}
                         </span>
                         <img src={displayImageUrl} alt={`${fig.figureNumber}: ${fig.title}`} loading="lazy" />
                       </div>
                     )}
-                    {!displayImageUrl && <button className="vi-source-preview" type="button" onClick={() => void inspectPdfPage(fig)} disabled={!paperId || loadingPage === fig.sourcePage} aria-label={`Open PDF source page ${fig.sourcePage}`}><Eye size={15}/>{loadingPage === fig.sourcePage ? 'Loading source page…' : `View original PDF page ${fig.sourcePage}`}</button>}
+                    {!displayImageUrl && hydratingPages && (
+                      <div className="vi-media-loading" role="status" aria-live="polite">
+                        <span className="vi-media-shimmer" aria-hidden="true" />
+                        <span>Rendering visual from page {fig.sourcePage}…</span>
+                      </div>
+                    )}
+                    {!displayImageUrl && !hydratingPages && <button className="vi-source-preview" type="button" onClick={() => void inspectPdfPage(fig)} disabled={!paperId || loadingPage === fig.sourcePage} aria-label={`Open PDF source page ${fig.sourcePage}`}><Eye size={15}/>{loadingPage === fig.sourcePage ? 'Loading source page…' : `View original PDF page ${fig.sourcePage}`}</button>}
                     <div className="vi-card-body">
                       <div className="vi-card-meta">
                         <div className="vi-badges">
