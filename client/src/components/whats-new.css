@@ -1,12 +1,16 @@
 /* ResearchLens "What's new!" Neon Pulse Button & Frosted Glass Changelog Modal */
 
 .rl-wn-trigger {
+  box-sizing: border-box;
   position: relative;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   height: 36px;
-  padding: 0 14px;
+  min-width: 118px;
+  padding: 0 16px;
+  margin: 0;
   border-radius: 999px;
   border: 1px solid rgba(34, 211, 238, 0.55);
   background: linear-gradient(120deg, rgba(34, 211, 238, 0.14), rgba(139, 92, 246, 0.14));
@@ -14,7 +18,9 @@
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 700;
+  line-height: 1;
   letter-spacing: 0.015em;
+  vertical-align: middle;
   white-space: nowrap;
   cursor: pointer;
   flex-shrink: 0;
@@ -44,8 +50,15 @@
 }
 
 .rl-wn-trigger svg {
+  display: block;
   color: #22d3ee;
   flex-shrink: 0;
+}
+
+.rl-wn-trigger-label {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
 }
 
 .app.theme-light .rl-wn-trigger svg {
@@ -68,16 +81,15 @@
 @keyframes rl-wn-neon-pulse {
   0%, 100% {
     box-shadow:
-      0 0 8px rgba(34, 211, 238, 0.28),
-      0 0 18px rgba(139, 92, 246, 0.16),
+      0 0 8px rgba(34, 211, 238, 0.24),
+      0 0 16px rgba(34, 211, 238, 0.1),
       inset 0 1px 0 rgba(255, 255, 255, 0.14);
   }
   50% {
     box-shadow:
-      0 0 14px rgba(34, 211, 238, 0.62),
-      0 0 28px rgba(139, 92, 246, 0.36),
-      0 0 42px rgba(34, 211, 238, 0.16),
-      inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      0 0 12px rgba(34, 211, 238, 0.5),
+      0 0 24px rgba(34, 211, 238, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22);
   }
 }
 
@@ -432,10 +444,11 @@
 
 @media (max-width: 720px) {
   .rl-wn-trigger {
-    height: 34px;
-    padding: 0 11px;
-    font-size: 11.5px;
-    gap: 5px;
+    height: 36px;
+    min-width: 110px;
+    padding: 0 14px;
+    font-size: 12px;
+    gap: 6px;
   }
 
   .rl-wn-overlay {
@@ -477,6 +490,7 @@
 @media (max-width: 480px) {
   .rl-wn-trigger {
     width: 34px;
+    min-width: 34px;
     height: 34px;
     padding: 0;
     justify-content: center;

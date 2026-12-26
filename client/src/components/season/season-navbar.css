@@ -328,21 +328,32 @@
 /* ── Season Control Trigger Button ──────────────────────────────────── */
 
 .rl-season-trigger {
+  box-sizing: border-box;
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin: 0;
   border-radius: 999px;
   border: 1px solid var(--topbar-control-border, rgba(148, 163, 184, 0.25));
   background: var(--topbar-control-bg, rgba(17, 25, 35, 0.72));
   color: var(--topbar-text, #f1f5f9);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1;
+  vertical-align: middle;
   cursor: pointer;
   transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.rl-season-trigger > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
 .rl-season-trigger:hover {
@@ -670,9 +681,9 @@
 @media (max-width: 900px) {
   .rl-season-trigger,
   .app.network-interface .rl-season-trigger {
-    width: 32px;
-    height: 32px;
-    font-size: 14px;
+    width: 36px;
+    height: 36px;
+    font-size: 16px;
   }
 
   .rl-build {
@@ -688,9 +699,9 @@
 @media (max-width: 600px) {
   .rl-season-trigger,
   .app.network-interface .rl-season-trigger {
-    width: 30px;
-    height: 30px;
-    font-size: 13px;
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
   }
 
   /* Keep mobile navbar clean: show 2 balanced hero builds */

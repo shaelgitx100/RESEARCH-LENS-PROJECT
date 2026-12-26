@@ -4,10 +4,10 @@
  */
 
 .topbar-theme-slot {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: 12px;
   margin-inline: 0;
   padding-inline: 8px;
   flex-shrink: 0;
@@ -16,13 +16,18 @@
 .rl-theme-toggle {
   --rl-toggle-bg: #111;
   --rl-toggle-fg: #fefefe;
+  box-sizing: border-box;
   position: relative;
   display: inline-flex;
   justify-content: center;
   align-items: center;
   flex-shrink: 0;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin: 0;
+  line-height: 0;
+  vertical-align: middle;
   background-color: var(--rl-toggle-bg);
   border-radius: 100%;
   border: 1.5px solid var(--rl-toggle-fg);
@@ -33,7 +38,7 @@
 
 /* Match navbar proportions and prevent breadcrumb collisions on Vercel (network-interface) */
 .app.network-interface .topbar-theme-slot {
-  gap: 14px;
+  gap: 12px;
   padding-inline: 8px;
 }
 
@@ -57,9 +62,113 @@
 
 .app .topbar .top-actions {
   flex: 0 0 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 16px;
+}
+
+.app.network-interface .topbar .top-actions {
+  gap: 16px;
+}
+
+.app .topbar .topbar-theme-slot {
+  margin-right: 6px;
+}
+
+.app .topbar .navbar-discovery,
+.app .topbar .bell {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.app .topbar .search-trigger {
+  width: auto;
+  height: 36px;
+  padding-inline: 13px;
+  margin-inline: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.app .topbar .search-trigger.rl-search-btn {
+  animation: rl-search-btn-expand 620ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+.app .topbar .search-trigger.rl-search-btn svg {
+  flex-shrink: 0;
+  animation: rl-search-icon-nudge 620ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+.app .topbar .search-trigger.rl-search-btn span {
+  display: inline-block;
+  overflow: hidden;
+  white-space: nowrap;
+  animation: rl-search-label-reveal 620ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+@keyframes rl-search-btn-expand {
+  0% {
+    gap: 0;
+    padding-inline: 10px;
+  }
+  100% {
+    gap: 7px;
+    padding-inline: 13px;
+  }
+}
+
+@keyframes rl-search-icon-nudge {
+  0% {
+    transform: scale(0.86) rotate(-10deg);
+  }
+  55% {
+    transform: scale(1.08) rotate(4deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes rl-search-label-reveal {
+  0% {
+    max-width: 0;
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  35% {
+    opacity: 0;
+  }
+  100% {
+    max-width: 68px;
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app .topbar .search-trigger.rl-search-btn,
+  .app .topbar .search-trigger.rl-search-btn svg,
+  .app .topbar .search-trigger.rl-search-btn span {
+    animation: none;
+  }
+}
+
+.app .topbar .top-profile {
+  margin-left: 2px;
+  flex-shrink: 0;
 }
 
 @media (max-width: 1180px) {
@@ -69,9 +178,57 @@
   }
 }
 
+@media (max-width: 1024px) {
+  .app .topbar .top-actions,
+  .app.network-interface .topbar .top-actions {
+    gap: 12px;
+  }
+
+  .app .topbar .topbar-theme-slot {
+    margin-right: 2px;
+  }
+
+  .app .topbar .search-trigger kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .app .topbar .top-actions,
+  .app.network-interface .topbar .top-actions {
+    gap: 10px;
+  }
+
+  .app .topbar .search-trigger {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .app .topbar .search-trigger span {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .app .topbar .top-actions,
+  .app.network-interface .topbar .top-actions {
+    gap: 8px;
+  }
+
+  .app .topbar .navbar-discovery {
+    display: none;
+  }
+
+  .app .topbar .topbar-theme-slot {
+    margin-right: 0;
+  }
+}
+
 .app.network-interface .rl-theme-toggle {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-width: 1.5px;
   box-shadow: 2.5px 2.5px var(--rl-toggle-fg);
 }
@@ -94,8 +251,9 @@
 
 .rl-theme-toggle-icon {
   position: absolute;
-  top: calc(50% - 9px);
-  left: calc(50% - 9px);
+  inset: 0;
+  margin: auto;
+  display: block;
   width: 18px;
   height: 18px;
   transform-origin: center center;
@@ -174,46 +332,46 @@
 @media (max-width: 900px) {
   .topbar-theme-slot,
   .app.network-interface .topbar-theme-slot {
-    gap: 10px;
+    gap: 12px;
     padding-inline: 4px;
     margin-right: 4px;
   }
 
   .rl-theme-toggle,
   .app.network-interface .rl-theme-toggle {
-    width: 32px;
-    height: 32px;
-    box-shadow: 2px 2px var(--rl-toggle-fg);
+    width: 36px;
+    height: 36px;
+    box-shadow: 2.5px 2.5px var(--rl-toggle-fg);
   }
 
   .rl-theme-toggle-icon {
-    top: calc(50% - 8.5px);
-    left: calc(50% - 8.5px);
-    width: 17px;
-    height: 17px;
+    inset: 0;
+    margin: auto;
+    width: 18px;
+    height: 18px;
   }
 }
 
 @media (max-width: 600px) {
   .topbar-theme-slot,
   .app.network-interface .topbar-theme-slot {
-    gap: 10px;
-    padding-inline: 6px;
+    gap: 12px;
+    padding-inline: 4px;
     margin-right: 4px;
   }
 
   .rl-theme-toggle,
   .app.network-interface .rl-theme-toggle {
-    width: 30px;
-    height: 30px;
+    width: 34px;
+    height: 34px;
     box-shadow: 2px 2px var(--rl-toggle-fg);
   }
 
   .rl-theme-toggle-icon {
-    top: calc(50% - 8px);
-    left: calc(50% - 8px);
-    width: 16px;
-    height: 16px;
+    inset: 0;
+    margin: auto;
+    width: 17px;
+    height: 17px;
   }
 }
 
