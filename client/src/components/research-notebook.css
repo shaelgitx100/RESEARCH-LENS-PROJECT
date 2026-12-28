@@ -334,12 +334,31 @@
 
 .nb-sidebar-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   gap: 4px;
   padding: 4px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+
+.nb-sidebar-hide-button {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  min-height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.nb-sidebar-hide-button:hover,
+.nb-sidebar-hide-button:focus-visible {
+  border-color: var(--accent);
+  background: var(--panel2);
+  color: var(--text);
 }
 
 .nb-sidebar-tab {
@@ -617,6 +636,14 @@
   grid-template-columns: minmax(0, 1fr) minmax(240px, 285px);
 }
 
+.research-notebook-page .notebook-layout.sources-hidden {
+  grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
+}
+
+.research-notebook-page .notebook-layout.outline-hidden.sources-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .research-notebook-page .nb-danger-btn:hover:not(:disabled) {
   border-color: rgba(248, 113, 113, 0.55);
   color: #fca5a5;
@@ -627,9 +654,20 @@
   .research-notebook-page .notebook-layout.outline-hidden {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .research-notebook-page .notebook-layout.sources-hidden {
+    grid-template-columns: minmax(175px, 205px) minmax(0, 1fr);
+  }
+
+  .research-notebook-page .notebook-layout.outline-hidden.sources-hidden {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 760px) {
+  .research-notebook-page .notebook-layout.sources-hidden {
+    grid-template-columns: 1fr;
+  }
   .research-notebook-page .notebook-paper {
     padding: 22px 18px;
     min-height: 520px;

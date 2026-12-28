@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, BookOpen, Bold, Check, Clock3,
   Columns, Copy, Download, ExternalLink, FilePlus2, FileText, Hash, Italic, List,
-  PanelLeftClose, PanelLeftOpen, Printer, Quote, Redo2, RefreshCw, Scissors,
+  PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Printer, Quote, Redo2, RefreshCw, Scissors,
   SeparatorHorizontal, Sparkles, Trash2, Undo2,
 } from 'lucide-react';
 import type { LiteratureSynthesisHandoff, SynthesisAnalysis } from './literatureSynthesisTypes';
@@ -156,6 +156,7 @@ export default function ResearchNotebook({ project, papers, headers, onDiscover,
   const [confirmResetMode, setConfirmResetMode] = useState<'new' | 'delete' | null>(null);
   const [isShredding, setIsShredding] = useState(false);
   const [outlineVisible, setOutlineVisible] = useState(true);
+  const [sourcesVisible, setSourcesVisible] = useState(true);
   const [historyTick, setHistoryTick] = useState(0);
   const historyRef = useRef<Record<string, { past: string[]; future: string[] }>>({});
   const lastCommittedRef = useRef<Record<string, string>>({});
@@ -185,10 +186,19 @@ export default function ResearchNotebook({ project, papers, headers, onDiscover,
     ...(workspaceId ? { 'X-Workspace-Id': workspaceId } : {}),
   }), [authorization, workspaceId]);
   const projectId = project._id;
+  const sourcesVisibilityKey = `researchlens:notebook-sources-visible:${projectId}`;
   const sourcePapers = papers.filter((paper) => String(paper.projectId) === projectId);
   const usableSources = sourcePapers.filter((paper) => (paper.extractedText || paper.abstract || '').trim().length >= 80);
   const activeSection = notebook?.sections.find((section) => section.id === activeSectionId) || notebook?.sections[0];
   const totalWords = notebook?.sections.reduce((total, section) => total + wordCount(section.content), 0) || 0;
+
+  useEffect(() => {
+    try {
+      setSourcesVisible(localStorage.getItem(sourcesVisibilityKey) !== 'hidden');
+    } catch {
+      setSourcesVisible(true);
+    }
+  }, [sourcesVisibilityKey]);
 
   useEffect(() => {
     let active = true;
@@ -214,6 +224,14 @@ export default function ResearchNotebook({ project, papers, headers, onDiscover,
       });
     return () => { active = false; };
   }, [projectId, requestHeaders, loadAttempt]);
+
+  const toggleSourcesVisible = () => {
+    setSourcesVisible((current) => {
+      const next = !current;
+      try { localStorage.setItem(sourcesVisibilityKey, next ? 'visible' : 'hidden'); } catch { /* best effort */ }
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!notebook || status === 'loading' || status === 'conflict' || revisionRef.current <= savedRevisionRef.current) return;
@@ -652,6 +670,7 @@ export default function ResearchNotebook({ project, papers, headers, onDiscover,
       <div className="notebook-document-label"><span className="notebook-document-icon"><FileText size={17}/></span><div><strong>Research paper notebook</strong><small>{project.title}</small></div></div>
       <div className="notebook-topbar-actions">
         <span className={`notebook-save-state ${status}`} role="status">{status === 'saved' ? <Check size={14}/> : status === 'saving' || status === 'unsaved' ? <Clock3 size={14}/> : <span className="notebook-status-dot"/>}{statusLabel}</span>
+        <button type="button" className="button secondary notebook-tool-button" onClick={toggleSourcesVisible} aria-pressed={sourcesVisible} title={sourcesVisible ? 'Hide project sources panel' : 'Show project sources panel'}>{sourcesVisible ? <PanelRightClose size={15}/> : <PanelRightOpen size={15}/>} {sourcesVisible ? 'Hide sources' : 'Show sources'}</button>
         <button type="button" className="button secondary notebook-tool-button" onClick={() => setOutlineVisible((v) => !v)} aria-pressed={outlineVisible} title={outlineVisible ? 'Hide paper outline' : 'Show paper outline'}>{outlineVisible ? <PanelLeftClose size={15}/> : <PanelLeftOpen size={15}/>} {outlineVisible ? 'Hide outline' : 'Show outline'}</button>
         <button type="button" className="button secondary notebook-tool-button" onClick={handleRefreshNotebook} title="Reload notebook from saved state"><RefreshCw size={14}/> Refresh</button>
         <button type="button" className="button secondary notebook-tool-button" onClick={() => setConfirmResetMode('new')} disabled={status === 'conflict'} title="Create a new blank notebook"><FilePlus2 size={14}/> New</button>
@@ -683,7 +702,7 @@ export default function ResearchNotebook({ project, papers, headers, onDiscover,
         <div><button type="button" className="button secondary" onClick={() => setConfirmResetMode(null)}>Cancel</button><button type="button" className="button primary" onClick={() => handleResetNotebook(confirmResetMode)}>{confirmResetMode === 'new' ? 'Create new' : 'Delete notebook'}</button></div>
       </div>
     </div>}
-    <div className={`notebook-layout${outlineVisible ? '' : ' outline-hidden'}`}>
+    <div className={`notebook-layout${outlineVisible ? '' : ' outline-hidden'}${sourcesVisible ? '' : ' sources-hidden'}`}>
       {outlineVisible && <nav className="notebook-outline" aria-label="Paper sections">
         <div className="notebook-panel-heading"><span>MANUSCRIPT</span><strong>Paper outline</strong></div>
         <div className="notebook-outline-items">{notebook.sections.map((section, index) => <button key={section.id} type="button" className={`notebook-outline-item ${section.id === activeSection?.id ? 'active' : ''}`} aria-current={section.id === activeSection?.id ? 'page' : undefined} onClick={() => { setActiveSectionId(section.id); setAiDraft(null); }}><span className="notebook-outline-number">{String(index + 1).padStart(2, '0')}</span><span>{section.title}</span></button>)}</div>
@@ -742,11 +761,12 @@ export default function ResearchNotebook({ project, papers, headers, onDiscover,
         </article>
         <div className="notebook-paper-caption"><span>{project.description || 'A structured space for developing a research paper from your project evidence.'}</span><span>{notebook.updatedAt ? `Last saved ${new Date(notebook.updatedAt).toLocaleString()}` : 'New notebook'}</span></div>
       </div>
-      <aside className="notebook-sources" aria-label="Project sources, academic tools, and integrations">
+      {sourcesVisible && <aside className="notebook-sources" aria-label="Project sources, academic tools, and integrations">
         <div className="nb-sidebar-tabs" role="tablist" aria-label="Notebook panel">
           <button type="button" role="tab" aria-selected={sidebarTab === 'sources'} className={`nb-sidebar-tab${sidebarTab === 'sources' ? ' is-active' : ''}`} onClick={() => setSidebarTab('sources')}>Sources</button>
           <button type="button" role="tab" aria-selected={sidebarTab === 'tools'} className={`nb-sidebar-tab${sidebarTab === 'tools' ? ' is-active' : ''}`} onClick={() => setSidebarTab('tools')}>Tools</button>
           <button type="button" role="tab" aria-selected={sidebarTab === 'integrations'} className={`nb-sidebar-tab${sidebarTab === 'integrations' ? ' is-active' : ''}`} onClick={() => setSidebarTab('integrations')}>Integrate</button>
+          <button type="button" className="nb-sidebar-hide-button" onClick={toggleSourcesVisible} aria-label="Hide project sources panel" title="Hide project sources panel"><PanelRightClose size={15}/></button>
         </div>
         {toolToast && <div className="nb-toast" role="status">{toolToast}</div>}
 
@@ -838,7 +858,7 @@ export default function ResearchNotebook({ project, papers, headers, onDiscover,
         </>}
 
         <div className="notebook-pro-tools"><div className="notebook-tool-stat"><span>Document length</span><strong>{totalWords.toLocaleString()} words</strong></div><div className="notebook-tool-stat"><span>Citation format</span><strong>{notebook.citationStyle}</strong></div><button type="button" className="notebook-tool-link" onClick={exportMarkdown}><Download size={14}/> Export manuscript</button><button type="button" className="notebook-tool-link" onClick={() => window.print()}><Printer size={14}/> Print-ready view</button></div>
-      </aside>
+      </aside>}
     </div>
     <article className="notebook-print-document">
       <h1>{project.title}</h1>
