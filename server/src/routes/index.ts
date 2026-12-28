@@ -1269,6 +1269,56 @@ router.put('/workspaces/:id', requireDatabase, authenticate, wrap(async (req, re
 router.delete('/workspaces/:id', requireDatabase, authenticate, wrap(async (req, res) =>
   res.json(await deleteWorkspace(req.userId!, req.params.id))));
 
+const milestoneIds = [
+  'topic-selection',
+  'literature-collection',
+  'literature-review',
+  'gap-identification',
+  'methodology-development',
+  'research-completion',
+] as const;
+
+const researchProgressPayloadSchema = z.object({
+  milestones: z.array(
+    z.object({
+      id: z.enum(milestoneIds),
+      status: z.enum(['upcoming', 'in_progress', 'completed']),
+    }).strict(),
+  ).min(1).max(6),
+}).strict();
+
+router.get('/workspaces/:id/research-progress', requireDatabase, authenticate, wrap(async (req, res) => {
+  const workspaceId = projectIdSchema.parse(req.params.id);
+  const workspace = await Workspace.findOne({ _id: workspaceId, ownerId: req.userId })
+    .select('researchProgress')
+    .lean<{ researchProgress?: Array<{ id: string; status: string; updatedAt?: Date }> }>();
+  if (!workspace) return res.status(404).json({ error: 'Workspace not found.' });
+  return res.json({ milestones: Array.isArray(workspace.researchProgress) ? workspace.researchProgress : [] });
+}));
+
+router.put('/workspaces/:id/research-progress', requireDatabase, authenticate, wrap(async (req, res) => {
+  const workspaceId = projectIdSchema.parse(req.params.id);
+  const parsed = researchProgressPayloadSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid research progress payload.' });
+  }
+  const now = new Date();
+  const deduped = new Map<string, { id: string; status: string; updatedAt: Date }>();
+  for (const item of parsed.data.milestones) {
+    deduped.set(item.id, { id: item.id, status: item.status, updatedAt: now });
+  }
+  const ordered = milestoneIds
+    .filter((id) => deduped.has(id))
+    .map((id) => deduped.get(id)!);
+  const updated = await Workspace.findOneAndUpdate(
+    { _id: workspaceId, ownerId: req.userId },
+    { $set: { researchProgress: ordered } },
+    { new: true, projection: { researchProgress: 1 } },
+  ).lean<{ researchProgress?: Array<{ id: string; status: string; updatedAt?: Date }> }>();
+  if (!updated) return res.status(404).json({ error: 'Workspace not found.' });
+  return res.json({ milestones: updated.researchProgress || [] });
+}));
+
 // Projects
 router.get('/projects', requireDatabase, authenticate, wrap(async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);

@@ -293,12 +293,35 @@ const workspaceProfileSchema = new Schema({
   },
 }, { _id: false });
 
+const researchMilestoneSchema = new Schema({
+  id: {
+    type: String,
+    required: true,
+    enum: [
+      'topic-selection',
+      'literature-collection',
+      'literature-review',
+      'gap-identification',
+      'methodology-development',
+      'research-completion',
+    ],
+  },
+  status: {
+    type: String,
+    required: true,
+    enum: ['upcoming', 'in_progress', 'completed'],
+    default: 'upcoming',
+  },
+  updatedAt: { type: Date, default: Date.now },
+}, { _id: false });
+
 const workspaceSchema = new Schema({
   name: { type: String, required: true, trim: true, maxlength: 60 },
   nameKey: { type: String, required: true },
   isDefault: { type: Boolean, default: false },
   profile: { type: workspaceProfileSchema, default: () => ({}) },
   profileInitialized: { type: Boolean, default: false },
+  researchProgress: { type: [researchMilestoneSchema], default: () => [] },
   ownerId: { type: Schema.Types.ObjectId, required: true, index: true },
 }, { timestamps: true });
 workspaceSchema.index({ ownerId: 1, nameKey: 1 }, { unique: true });
