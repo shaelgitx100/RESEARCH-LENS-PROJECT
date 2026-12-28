@@ -47,10 +47,11 @@
   flex: 1 1 auto;
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-right: 12px;
+  gap: 8px;
+  margin-right: clamp(8px, 1.5vw, 18px);
   overflow: hidden;
   white-space: nowrap;
+  line-height: 1.2;
 }
 
 .app .topbar .breadcrumbs strong {
@@ -65,15 +66,27 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 16px;
+  justify-content: flex-end;
+  gap: clamp(12px, 1.4vw, 18px);
 }
 
 .app.network-interface .topbar .top-actions {
-  gap: 16px;
+  gap: clamp(12px, 1.4vw, 18px);
 }
 
 .app .topbar .topbar-theme-slot {
-  margin-right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 4px;
+}
+
+.app .topbar .top-profile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 2px;
+  flex-shrink: 0;
 }
 
 .app .topbar .navbar-discovery,
@@ -164,11 +177,6 @@
   .app .topbar .search-trigger.rl-search-btn span {
     animation: none;
   }
-}
-
-.app .topbar .top-profile {
-  margin-left: 2px;
-  flex-shrink: 0;
 }
 
 @media (max-width: 1180px) {

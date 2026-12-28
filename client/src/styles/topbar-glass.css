@@ -78,12 +78,22 @@
 }
 
 /* Main frosted-glass navigation surface */
-.app .topbar {
+.app .topbar,
+.app.network-interface .topbar {
+  box-sizing: border-box;
   position: sticky;
   top: 0;
   z-index: 8;
   isolation: isolate;
   overflow: visible;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: none;
+  height: 76px;
+  min-height: 76px;
+  gap: clamp(10px, 1.5vw, 20px);
+  padding-inline: clamp(20px, 3vw, 40px);
   background: var(--topbar-glass-fallback);
   border-bottom: 1px solid var(--topbar-glass-border);
   color: var(--topbar-text);
@@ -95,6 +105,26 @@
     background-color 0.26s ease,
     border-color 0.26s ease,
     box-shadow 0.26s ease;
+}
+
+@media (max-width: 900px) {
+  .app .topbar,
+  .app.network-interface .topbar {
+    height: 68px;
+    min-height: 68px;
+    gap: 10px;
+    padding-inline: clamp(14px, 2.5vw, 24px);
+  }
+}
+
+@media (max-width: 600px) {
+  .app .topbar,
+  .app.network-interface .topbar {
+    height: 64px;
+    min-height: 64px;
+    gap: 8px;
+    padding-inline: 12px;
+  }
 }
 
 .app .topbar.is-scrolled {

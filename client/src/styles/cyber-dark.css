@@ -480,18 +480,9 @@
 
 /* ── Academic Editor & Literature Synthesis (Distraction-Free Dark Surface) ── */
 .app.theme-cyber .notebook-shell,
-.app.theme-cyber .notebook-editor,
 .app.theme-cyber .ls-shell {
   background: #0D1117;
   border-color: var(--cyber-border-subtle);
-}
-
-.app.theme-cyber .notebook-editor textarea,
-.app.theme-cyber .notebook-editor [contenteditable='true'] {
-  font-family: "Source Serif 4", Georgia, serif;
-  font-size: 16px;
-  line-height: 1.8;
-  color: #F1F5F9;
 }
 
 /* ── Glassmorphic Overlays, Modals, Menus & Notifications ── */
