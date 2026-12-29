@@ -176,13 +176,16 @@ export default function FlashcardsWorkspace({
   const reviewInDeck = cards.filter((c) => progress[c.id] === 'review').length;
   const deckPct = cards.length ? Math.round((masteredInDeck / cards.length) * 100) : 0;
 
+  const moveCard = (direction: -1 | 1) => {
+    if (!cards.length) return;
+    setFlipped(false);
+    setCardIndex((index) => (index + direction + cards.length) % cards.length);
+  };
+
   const markCard = (state: CardState) => {
     if (!activeCard) return;
     setProgress((prev) => ({ ...prev, [activeCard.id]: state }));
-    setFlipped(false);
-    if (cardIndex < cards.length - 1) {
-      setCardIndex((i) => i + 1);
-    }
+    moveCard(1);
   };
 
   useEffect(() => {
@@ -194,11 +197,9 @@ export default function FlashcardsWorkspace({
         event.preventDefault();
         setFlipped((f) => !f);
       } else if (event.key === 'ArrowRight') {
-        setFlipped(false);
-        setCardIndex((i) => Math.min(cards.length - 1, i + 1));
+        moveCard(1);
       } else if (event.key === 'ArrowLeft') {
-        setFlipped(false);
-        setCardIndex((i) => Math.max(0, i - 1));
+        moveCard(-1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -354,16 +355,18 @@ export default function FlashcardsWorkspace({
                   <button
                     type="button"
                     className="lb-btn"
-                    disabled={cardIndex === 0}
-                    onClick={() => { setFlipped(false); setCardIndex((i) => Math.max(0, i - 1)); }}
+                    disabled={cards.length < 2}
+                    onClick={() => moveCard(-1)}
+                    aria-label="Previous flashcard"
                   >
                     <ChevronLeft size={14} /> Prev
                   </button>
                   <button
                     type="button"
                     className="lb-btn"
-                    disabled={cardIndex >= cards.length - 1}
-                    onClick={() => { setFlipped(false); setCardIndex((i) => Math.min(cards.length - 1, i + 1)); }}
+                    disabled={cards.length < 2}
+                    onClick={() => moveCard(1)}
+                    aria-label="Next flashcard"
                   >
                     Next <ChevronRight size={14} />
                   </button>

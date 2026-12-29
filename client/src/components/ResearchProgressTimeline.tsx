@@ -127,7 +127,7 @@ export default function ResearchProgressTimeline({
   const authHeader = headers.Authorization;
   const headerWorkspaceId = headers['X-Workspace-Id'];
 
-  // Zero-jitter scroll-linked vertical progress line (Phase 1 center -> Phase 6 center).
+  // Zero-jitter scroll-linked vertical progress line (Phase 1 center -> Phase 6 top edge).
   // Updates transform: scaleY directly via rAF so React never re-renders on every scroll pixel.
   // Purely visual: never modifies persisted milestone completion data.
   useEffect(() => {
@@ -151,7 +151,10 @@ export default function ResearchProgressTimeline({
       const firstCenterY = firstRect.top + firstRect.height / 2;
       const lastCenterY = lastRect.top + lastRect.height / 2;
       const top = firstCenterY - parentRect.top;
-      const height = Math.max(1, lastCenterY - firstCenterY);
+      // Stop the connector at the last node's top edge. The node covers the
+      // remaining half-radius, preventing the colored line from protruding
+      // below the final phase when the timeline reflows or animates in.
+      const height = Math.max(1, lastCenterY - firstCenterY - lastRect.height / 2);
       spineEl.style.top = `${top}px`;
       spineEl.style.height = `${height}px`;
       spineEl.style.bottom = 'auto';

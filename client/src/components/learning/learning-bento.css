@@ -277,7 +277,9 @@
 }
 
 .lb-btn:active:not(:disabled) {
-  transform: scale(0.96);
+  /* Keep the button's hit area stationary while pressed. Scaling it can move
+     its edge away from the pointer before pointerup, cancelling the click. */
+  filter: brightness(1.12);
 }
 
 .lb-row {
