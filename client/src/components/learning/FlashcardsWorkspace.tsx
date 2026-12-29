@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import {
   Bookmark,
   Check,
@@ -176,6 +177,94 @@ export default function FlashcardsWorkspace({
   const reviewInDeck = cards.filter((c) => progress[c.id] === 'review').length;
   const deckPct = cards.length ? Math.round((masteredInDeck / cards.length) * 100) : 0;
 
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const tiltRef = useRef<HTMLDivElement | null>(null);
+  const tiltRafRef = useRef<number | null>(null);
+  const pendingPointerRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
+
+  const resetCardTilt = useCallback(() => {
+    if (tiltRafRef.current !== null) {
+      cancelAnimationFrame(tiltRafRef.current);
+      tiltRafRef.current = null;
+    }
+    pendingPointerRef.current = null;
+    const tiltEl = tiltRef.current;
+    const stageEl = stageRef.current;
+    if (tiltEl) {
+      tiltEl.classList.remove('is-tilting');
+      tiltEl.style.setProperty('--fc-rx', '0deg');
+      tiltEl.style.setProperty('--fc-ry', '0deg');
+      tiltEl.style.setProperty('--fc-mx', '50%');
+      tiltEl.style.setProperty('--fc-my', '50%');
+      tiltEl.style.setProperty('--fc-angle', '135deg');
+      tiltEl.style.setProperty('--fc-shift-x', '0px');
+      tiltEl.style.setProperty('--fc-shift-y', '0px');
+      tiltEl.style.setProperty('--fc-glow', '0');
+    }
+    if (stageEl) {
+      stageEl.style.setProperty('--fc-deck-x', '0px');
+      stageEl.style.setProperty('--fc-deck-y', '0px');
+      stageEl.classList.remove('is-hovered');
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (tiltRafRef.current !== null) cancelAnimationFrame(tiltRafRef.current);
+    };
+  }, []);
+
+  const handleStagePointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'touch') return;
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const stageEl = stageRef.current;
+    if (!stageEl) return;
+    const rect = stageEl.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    pendingPointerRef.current = {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+      width: rect.width,
+      height: rect.height,
+    };
+
+    if (tiltRafRef.current !== null) return;
+    tiltRafRef.current = requestAnimationFrame(() => {
+      tiltRafRef.current = null;
+      const point = pendingPointerRef.current;
+      const tiltEl = tiltRef.current;
+      const currentStage = stageRef.current;
+      if (!point || !tiltEl || !currentStage) return;
+
+      const nx = Math.max(-1, Math.min(1, (point.x / point.width) * 2 - 1));
+      const ny = Math.max(-1, Math.min(1, (point.y / point.height) * 2 - 1));
+      const px = Math.max(0, Math.min(100, (point.x / point.width) * 100));
+      const py = Math.max(0, Math.min(100, (point.y / point.height) * 100));
+      const angle = (Math.atan2(ny, nx) * (180 / Math.PI) + 90 + 360) % 360;
+
+      const maxTilt = 10;
+      const rx = (-ny * maxTilt).toFixed(2);
+      const ry = (nx * maxTilt).toFixed(2);
+      const shiftX = (nx * 8).toFixed(2);
+      const shiftY = (ny * 5.5).toFixed(2);
+
+      currentStage.classList.add('is-hovered');
+      currentStage.style.setProperty('--fc-deck-x', `${(-nx * 7).toFixed(2)}px`);
+      currentStage.style.setProperty('--fc-deck-y', `${(-ny * 3.5).toFixed(2)}px`);
+
+      tiltEl.classList.add('is-tilting');
+      tiltEl.style.setProperty('--fc-rx', `${rx}deg`);
+      tiltEl.style.setProperty('--fc-ry', `${ry}deg`);
+      tiltEl.style.setProperty('--fc-mx', `${px.toFixed(1)}%`);
+      tiltEl.style.setProperty('--fc-my', `${py.toFixed(1)}%`);
+      tiltEl.style.setProperty('--fc-angle', `${angle.toFixed(1)}deg`);
+      tiltEl.style.setProperty('--fc-shift-x', `${shiftX}px`);
+      tiltEl.style.setProperty('--fc-shift-y', `${shiftY}px`);
+      tiltEl.style.setProperty('--fc-glow', '1');
+    });
+  }, []);
+
   const moveCard = (direction: -1 | 1) => {
     if (!cards.length) return;
     setFlipped(false);
@@ -310,41 +399,52 @@ export default function FlashcardsWorkspace({
 
           {activeCard && (
             <>
-              <div className="fc-stage-perspective">
-                <div
-                  className={`fc-flipper${flipped ? ' is-flipped' : ''}`}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={flipped ? 'Show card prompt' : 'Flip card to reveal answer'}
-                  onClick={() => setFlipped((f) => !f)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setFlipped((f) => !f);
-                    }
-                  }}
-                >
-                  <div className="fc-face">
-                    <div className="fc-face-head">
-                      <span className="lb-badge">{activeCard.type}</span>
-                      <span className={`lb-badge ${progress[activeCard.id] === 'mastered' ? 'is-good' : progress[activeCard.id] === 'review' ? 'is-warn' : ''}`}>
-                        {progress[activeCard.id] === 'mastered' ? 'GOT IT' : progress[activeCard.id] === 'review' ? 'REVIEW' : 'PROMPT'}
-                      </span>
+              <div
+                ref={stageRef}
+                className="fc-stage-perspective"
+                onPointerMove={handleStagePointerMove}
+                onPointerLeave={resetCardTilt}
+                onPointerCancel={resetCardTilt}
+              >
+                <div className="fc-stage-aurora" aria-hidden="true" />
+                <div ref={tiltRef} className="fc-tilt-wrap">
+                  <div
+                    className={`fc-flipper${flipped ? ' is-flipped' : ''}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={flipped ? 'Show card prompt' : 'Flip card to reveal answer'}
+                    onClick={() => setFlipped((f) => !f)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setFlipped((f) => !f);
+                      }
+                    }}
+                  >
+                    <div className="fc-face">
+                      <span className="fc-acid-rim" aria-hidden="true" />
+                      <div className="fc-face-head">
+                        <span className="lb-badge">{activeCard.type}</span>
+                        <span className={`lb-badge ${progress[activeCard.id] === 'mastered' ? 'is-good' : progress[activeCard.id] === 'review' ? 'is-warn' : ''}`}>
+                          {progress[activeCard.id] === 'mastered' ? 'GOT IT' : progress[activeCard.id] === 'review' ? 'REVIEW' : 'PROMPT'}
+                        </span>
+                      </div>
+                      <div className="fc-face-body is-front">{activeCard.prompt}</div>
+                      <div className="fc-face-foot">
+                        <span>Click card or press Space to reveal answer</span>
+                        <span>Front</span>
+                      </div>
                     </div>
-                    <div className="fc-face-body is-front">{activeCard.prompt}</div>
-                    <div className="fc-face-foot">
-                      <span>Click card or press Space to reveal answer</span>
-                      <span>Front</span>
-                    </div>
-                  </div>
-                  <div className="fc-face is-back">
-                    <div className="fc-face-head">
-                      <span className="lb-badge is-good">SOURCE-GROUNDED ANSWER</span>
-                    </div>
-                    <div className="fc-face-body">{activeCard.answer}</div>
-                    <div className="fc-face-foot">
-                      <span>Rate your recall below</span>
-                      <span>Back</span>
+                    <div className="fc-face is-back">
+                      <span className="fc-acid-rim" aria-hidden="true" />
+                      <div className="fc-face-head">
+                        <span className="lb-badge is-good">SOURCE-GROUNDED ANSWER</span>
+                      </div>
+                      <div className="fc-face-body">{activeCard.answer}</div>
+                      <div className="fc-face-foot">
+                        <span>Rate your recall below</span>
+                        <span>Back</span>
+                      </div>
                     </div>
                   </div>
                 </div>

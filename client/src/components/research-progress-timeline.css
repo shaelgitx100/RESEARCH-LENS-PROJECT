@@ -149,9 +149,10 @@
 .rpt-spine {
   position: absolute;
   left: var(--rpt-spine-x);
-  top: 22px;
-  bottom: 22px;
+  top: 26px;
+  height: 0;
   width: 2px;
+  z-index: 0;
   transform: translateX(-50%);
   border-radius: 999px;
   background: var(--rpt-track);

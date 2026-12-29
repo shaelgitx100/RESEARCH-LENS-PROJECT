@@ -140,32 +140,51 @@ export default function ResearchProgressTimeline({
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    const getOffsetCenterY = (node: HTMLElement, container: HTMLElement) => {
+      let top = node.offsetTop;
+      let parent = node.offsetParent as HTMLElement | null;
+      while (parent && parent !== container) {
+        top += parent.offsetTop;
+        parent = parent.offsetParent as HTMLElement | null;
+      }
+      return top + node.offsetHeight / 2;
+    };
+
     const syncSpineGeometry = () => {
       const firstNode = nodeRefs.current[0];
       const lastNode = nodeRefs.current[MILESTONES.length - 1];
-      if (!firstNode || !lastNode) return null;
-      const parentRect = spineEl.parentElement?.getBoundingClientRect();
-      if (!parentRect) return null;
-      const firstRect = firstNode.getBoundingClientRect();
-      const lastRect = lastNode.getBoundingClientRect();
-      const firstCenterY = firstRect.top + firstRect.height / 2;
-      const lastCenterY = lastRect.top + lastRect.height / 2;
-      const top = firstCenterY - parentRect.top;
-      // Stop the connector at the last node's top edge. The node covers the
-      // remaining half-radius, preventing the colored line from protruding
-      // below the final phase when the timeline reflows or animates in.
-      const height = Math.max(1, lastCenterY - firstCenterY - lastRect.height / 2);
-      spineEl.style.top = `${top}px`;
+      const timelineContainer = spineEl.parentElement;
+      if (!firstNode || !lastNode || !timelineContainer) return null;
+
+      // Measure using layout offsets (immune to transform: translateY / scale animations).
+      const firstCenterOffset = getOffsetCenterY(firstNode, timelineContainer);
+      const lastCenterOffset = getOffsetCenterY(lastNode, timelineContainer);
+      // Stop right inside the top half of node 06 so the line can never protrude below it.
+      const height = Math.max(0, lastCenterOffset - firstCenterOffset - lastNode.offsetHeight / 2 + 2);
+
+      spineEl.style.top = `${firstCenterOffset}px`;
       spineEl.style.height = `${height}px`;
       spineEl.style.bottom = 'auto';
-      return { firstCenterY, lastCenterY, height };
+
+      // Scroll activation calculations use viewport-relative coordinates.
+      const containerTop = timelineContainer.getBoundingClientRect().top;
+      const firstCenterY = containerTop + firstCenterOffset;
+      const lastCenterY = containerTop + lastCenterOffset;
+      return { firstCenterY, lastCenterY, height: Math.max(1, height) };
     };
 
     if (reduced) {
       syncSpineGeometry();
       fillEl.style.transform = 'scaleY(1)';
       setScrollActiveIndex(MILESTONES.length - 1);
-      return;
+      const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncSpineGeometry) : null;
+      const listEl = spineEl.parentElement?.querySelector('.rpt-list');
+      if (ro && listEl) ro.observe(listEl);
+      window.addEventListener('resize', syncSpineGeometry, { passive: true });
+      return () => {
+        ro?.disconnect();
+        window.removeEventListener('resize', syncSpineGeometry);
+      };
     }
 
     let rafId = 0;
@@ -190,12 +209,15 @@ export default function ResearchProgressTimeline({
 
       fillEl.style.transform = `scaleY(${easedProgress.toFixed(4)})`;
 
+      const timelineContainer = spineEl.parentElement;
+      const firstNode = nodeRefs.current[0];
+      const firstOffset = timelineContainer && firstNode ? getOffsetCenterY(firstNode, timelineContainer) : 0;
       let reached = -1;
       for (let i = 0; i < MILESTONES.length; i += 1) {
         const nodeEl = nodeRefs.current[i];
-        if (!nodeEl) continue;
-        const r = nodeEl.getBoundingClientRect();
-        const nodeProgress = (r.top + r.height / 2 - geom.firstCenterY) / geom.height;
+        if (!nodeEl || !timelineContainer) continue;
+        const nodeOffset = getOffsetCenterY(nodeEl, timelineContainer);
+        const nodeProgress = (nodeOffset - firstOffset) / geom.height;
         if (nodeProgress <= easedProgress) {
           reached = i;
         }
@@ -212,10 +234,15 @@ export default function ResearchProgressTimeline({
     };
 
     update();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
+    const listEl = spineEl.parentElement?.querySelector('.rpt-list');
+    if (ro && listEl) ro.observe(listEl);
+    document.fonts?.ready?.then(schedule).catch(() => {});
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule, { passive: true });
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
     };
